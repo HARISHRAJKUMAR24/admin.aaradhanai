@@ -1,0 +1,48 @@
+# Disable directory listing and MultiViews
+Options -Indexes -MultiViews
+
+# Default page
+DirectoryIndex index.php login.php
+
+# Enable URL rewriting
+RewriteEngine On
+RewriteBase /admin.aaradhanai.in/
+
+# Block TRACE and TRACK requests
+RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK)$ [NC]
+RewriteRule ^ - [F,L]
+
+# Protect sensitive directories
+RewriteRule ^(?:config|database)(?:/|$) - [F,L,NC]
+
+# Block access to sensitive files
+<FilesMatch "(?i)^(\..*|composer\.(json|lock)|.*\.(sql|log|ini|bak|env|conf))$">
+    Require all denied
+</FilesMatch>
+
+# Remove .php extension from browser URLs
+# Exclude AJAX endpoints and POST requests
+RewriteCond %{REQUEST_METHOD} ^GET$ [NC]
+RewriteCond %{REQUEST_URI} !/ajax/ [NC]
+RewriteCond %{THE_REQUEST} \s/+admin\.aaradhanai\.in/(.+?)\.php[?\s] [NC]
+RewriteRule ^ /admin.aaradhanai.in/%1 [R=302,L,NE]
+
+# Serve existing files and directories directly
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Internally load PHP files without extension
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^(.+)$ $1.php [L]
+
+# Basic security headers
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set X-XSS-Protection "0"
+    Header always unset X-Powered-By
+</IfModule>
