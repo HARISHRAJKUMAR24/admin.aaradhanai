@@ -178,7 +178,6 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                 </div>
                                 <div>
                                     <h3 class="text-base font-bold text-stone-900">Site &amp; Temple Contact Info</h3>
-                                    <p class="text-xs text-stone-500 mt-0.5">Primary portal name, devotional announcement, contact details, and currency.</p>
                                 </div>
                             </div>
 

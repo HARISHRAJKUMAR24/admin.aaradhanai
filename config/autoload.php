@@ -1,25 +1,120 @@
 <?php
+
 require_once __DIR__ . '/config.php';
 
-/**
- * Global authenticated admin record (populated once validated)
- */
+// ==========================================
+// ASTRO ENCRYPTION CONFIGURATION
+// ==========================================
+
+function getAstroEncryptionKey(): string
+{
+    $secret = defined('ASTRO_ENCRYPTION_KEY')
+        ? ASTRO_ENCRYPTION_KEY
+        : getenv('ASTRO_ENCRYPTION_KEY');
+
+    $key = is_string($secret)
+        ? base64_decode($secret, true)
+        : false;
+
+    if ($key === false || strlen($key) !== 32) {
+        throw new RuntimeException(
+            'Configure a valid ASTRO_ENCRYPTION_KEY.'
+        );
+    }
+
+    if (!function_exists('sodium_crypto_secretbox')) {
+        throw new RuntimeException(
+            'PHP Sodium extension is required.'
+        );
+    }
+
+    return $key;
+}
+
+function encryptApiKey(string $plainText): string
+{
+    $key = getAstroEncryptionKey();
+
+    $nonce = random_bytes(
+        SODIUM_CRYPTO_SECRETBOX_NONCEBYTES
+    );
+
+    return base64_encode(
+        $nonce . sodium_crypto_secretbox(
+            $plainText,
+            $nonce,
+            $key
+        )
+    );
+}
+
+function decryptAstroApiKey(string $encrypted): string
+{
+    $key = getAstroEncryptionKey();
+
+    $decoded = base64_decode($encrypted, true);
+
+    if (
+        $decoded === false ||
+        strlen($decoded) < 40
+    ) {
+        throw new RuntimeException(
+            'Invalid or missing encrypted API key.'
+        );
+    }
+
+    $nonce = substr(
+        $decoded,
+        0,
+        SODIUM_CRYPTO_SECRETBOX_NONCEBYTES
+    );
+
+    $cipher = substr(
+        $decoded,
+        SODIUM_CRYPTO_SECRETBOX_NONCEBYTES
+    );
+
+    $plainText = sodium_crypto_secretbox_open(
+        $cipher,
+        $nonce,
+        $key
+    );
+
+    if ($plainText === false || trim($plainText) === '') {
+        throw new RuntimeException(
+            'Cannot decrypt API key. Save your API key again.'
+        );
+    }
+
+    return $plainText;
+}
+
+// ==========================================
+// GLOBAL AUTHENTICATED ADMIN
+// ==========================================
+
 $currentAdmin = null;
 
-/**
- * Clean string input
- */
+// ==========================================
+// CLEAN STRING
+// ==========================================
+
 function clean($string)
 {
     $string = trim($string);
     $string = stripslashes($string);
-    $string = htmlspecialchars($string, ENT_QUOTES, 'UTF-8');
-    return $string;
+
+    return htmlspecialchars(
+        $string,
+        ENT_QUOTES,
+        'UTF-8'
+    );
 }
 
-/**
- * Fetch single row using associative conditions
- */
+// ==========================================
+// FETCH SINGLE DATABASE RECORD
+// ==========================================
+
 function getData($columns, $table, $conditions = [])
 {
     global $db;
@@ -32,7 +127,10 @@ function getData($columns, $table, $conditions = [])
         $params[$key] = $value;
     }
 
-    $whereSql = !empty($whereClauses) ? "WHERE " . implode(" AND ", $whereClauses) : "";
+    $whereSql = !empty($whereClauses)
+        ? "WHERE " . implode(" AND ", $whereClauses)
+        : "";
+
     $sql = "SELECT $columns FROM `$table` $whereSql LIMIT 1";
 
     $stmt = $db->prepare($sql);
@@ -41,21 +139,33 @@ function getData($columns, $table, $conditions = [])
     return $stmt->fetch();
 }
 
-/**
- * Build stable browser fingerprint hash (uses User-Agent only so AJAX/fetch headers don't break it)
- */
+// ==========================================
+// CLIENT FINGERPRINT
+// ==========================================
+
 function getClientFingerprint()
 {
-    $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? 'unknown_ua';
-    return hash_hmac('sha256', $userAgent, APP_SECRET_KEY);
+    $userAgent = $_SERVER['HTTP_USER_AGENT']
+        ?? 'unknown_ua';
+
+    return hash_hmac(
+        'sha256',
+        $userAgent,
+        APP_SECRET_KEY
+    );
 }
 
-/**
- * Set or clear secure HttpOnly cookie
- */
+// ==========================================
+// AUTH COOKIE
+// ==========================================
+
 function setAuthCookie($value, $expiresTimestamp)
 {
-    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+    $isHttps = (
+        !empty($_SERVER['HTTPS']) &&
+        $_SERVER['HTTPS'] !== 'off'
+    );
+
     setcookie(AUTH_COOKIE_NAME, $value, [
         'expires'  => $expiresTimestamp,
         'path'     => '/',
@@ -66,26 +176,41 @@ function setAuthCookie($value, $expiresTimestamp)
     ]);
 }
 
-/**
- * Clear token in DB and expire cookie
- */
+// ==========================================
+// CLEAR ADMIN AUTHENTICATION
+// ==========================================
+
 function clearAdminAuth($adminId = null)
 {
     global $db, $currentAdmin;
 
     if ($adminId !== null) {
-        $stmt = $db->prepare("UPDATE `admins` SET `auth_token` = NULL, `token_fingerprint` = NULL, `token_expires_at` = NULL WHERE `id` = :id");
-        $stmt->execute(['id' => $adminId]);
+
+        $stmt = $db->prepare("
+            UPDATE `admins`
+            SET
+                `auth_token` = NULL,
+                `token_fingerprint` = NULL,
+                `token_expires_at` = NULL
+            WHERE `id` = :id
+        ");
+
+        $stmt->execute([
+            'id' => $adminId
+        ]);
     }
 
     setAuthCookie('', time() - 3600);
+
     unset($_COOKIE[AUTH_COOKIE_NAME]);
+
     $currentAdmin = null;
 }
 
-/**
- * Validate auth token from cookie against database + fingerprint + expiry
- */
+// ==========================================
+// GET AUTHENTICATED ADMIN
+// ==========================================
+
 function getAuthenticatedAdmin()
 {
     global $db, $currentAdmin;
@@ -99,15 +224,28 @@ function getAuthenticatedAdmin()
     }
 
     $rawToken = $_COOKIE[AUTH_COOKIE_NAME];
-    if (!preg_match('/^[a-f0-9]{64}$/', $rawToken)) {
+
+    if (
+        !is_string($rawToken) ||
+        !preg_match('/^[a-f0-9]{64}$/D', $rawToken)
+    ) {
         clearAdminAuth();
         return false;
     }
 
     $hashedToken = hash('sha256', $rawToken);
 
-    $stmt = $db->prepare("SELECT * FROM `admins` WHERE `auth_token` = :token LIMIT 1");
-    $stmt->execute(['token' => $hashedToken]);
+    $stmt = $db->prepare("
+        SELECT *
+        FROM `admins`
+        WHERE `auth_token` = :token
+        LIMIT 1
+    ");
+
+    $stmt->execute([
+        'token' => $hashedToken
+    ]);
+
     $admin = $stmt->fetch();
 
     if (!$admin) {
@@ -115,122 +253,203 @@ function getAuthenticatedAdmin()
         return false;
     }
 
-    // Check active account status
     if ((int)$admin['status'] !== 1) {
         clearAdminAuth($admin['id']);
         return false;
     }
 
-    // Check token expiration
-    if (empty($admin['token_expires_at']) || strtotime($admin['token_expires_at']) <= time()) {
+    if (
+        empty($admin['token_expires_at']) ||
+        strtotime($admin['token_expires_at']) <= time()
+    ) {
         clearAdminAuth($admin['id']);
         return false;
     }
 
-    // Verify browser User-Agent fingerprint
     $currentFingerprint = getClientFingerprint();
-    if (empty($admin['token_fingerprint']) || !hash_equals($admin['token_fingerprint'], $currentFingerprint)) {
+
+    if (
+        empty($admin['token_fingerprint']) ||
+        !hash_equals(
+            $admin['token_fingerprint'],
+            $currentFingerprint
+        )
+    ) {
         clearAdminAuth($admin['id']);
         return false;
     }
 
-    // Sliding expiration: extend token lifetime on active usage
-    $newExpiry = date('Y-m-d H:i:s', time() + TOKEN_LIFETIME_SECONDS);
-    $refreshStmt = $db->prepare("UPDATE `admins` SET `token_expires_at` = :expiry WHERE `id` = :id");
+    $newExpiry = date(
+        'Y-m-d H:i:s',
+        time() + TOKEN_LIFETIME_SECONDS
+    );
+
+    $refreshStmt = $db->prepare("
+        UPDATE `admins`
+        SET `token_expires_at` = :expiry
+        WHERE `id` = :id
+    ");
+
     $refreshStmt->execute([
         'expiry' => $newExpiry,
         'id'     => $admin['id'],
     ]);
-    setAuthCookie($rawToken, time() + TOKEN_LIFETIME_SECONDS);
+
+    setAuthCookie(
+        $rawToken,
+        time() + TOKEN_LIFETIME_SECONDS
+    );
 
     $currentAdmin = $admin;
+
     return $admin;
 }
 
-/**
- * Boolean helper for login state
- */
+// ==========================================
+// ADMIN LOGIN CHECK
+// ==========================================
+
 function isAdminLoggedIn()
 {
     return getAuthenticatedAdmin() !== false;
 }
 
-/**
- * Protect admin pages — redirects to login if no valid token
- */
 function requireAdminLogin()
 {
     if (!isAdminLoggedIn()) {
-        header("Location: " . ADMIN_URL . "/login");
+        header(
+            "Location: " .
+                rtrim(ADMIN_URL, '/') .
+                "/login"
+        );
+
         exit;
     }
 }
 
-/**
- * Generate stateless HMAC-signed CSRF token for login form
- */
+// ==========================================
+// CSRF TOKEN
+// ==========================================
+
 function generateCsrfToken()
 {
     $nonce = bin2hex(random_bytes(16));
     $timestamp = time();
+
     $payload = $nonce . '.' . $timestamp;
-    $signature = hash_hmac('sha256', $payload, APP_SECRET_KEY);
+
+    $signature = hash_hmac(
+        'sha256',
+        $payload,
+        APP_SECRET_KEY
+    );
+
     return $payload . '.' . $signature;
 }
 
-/**
- * Verify stateless HMAC-signed CSRF token
- */
 function verifyCsrfToken($token, $maxAgeSeconds = 3600)
 {
-    if (empty($token) || substr_count($token, '.') !== 2) {
+    if (
+        !is_string($token) ||
+        empty($token) ||
+        substr_count($token, '.') !== 2
+    ) {
         return false;
     }
 
-    list($nonce, $timestamp, $signature) = explode('.', $token, 3);
-    if (!ctype_digit($timestamp) || (time() - (int)$timestamp) > $maxAgeSeconds) {
+    list($nonce, $timestamp, $signature) =
+        explode('.', $token, 3);
+
+    if (
+        !ctype_digit($timestamp) ||
+        (int)$timestamp > time() ||
+        (time() - (int)$timestamp) > $maxAgeSeconds
+    ) {
         return false;
     }
 
-    $expectedSignature = hash_hmac('sha256', $nonce . '.' . $timestamp, APP_SECRET_KEY);
-    return hash_equals($expectedSignature, $signature);
+    $expectedSignature = hash_hmac(
+        'sha256',
+        $nonce . '.' . $timestamp,
+        APP_SECRET_KEY
+    );
+
+    return hash_equals(
+        $expectedSignature,
+        $signature
+    );
 }
 
+// ==========================================
+// SITE SETTINGS
+// ==========================================
 
-// Fetch any setting from admin_settings (cached per request)
 function getSiteSetting(string $key, $default = '')
 {
     global $db;
+
     static $settingsCache = null;
 
     if ($settingsCache === null) {
-        $stmt = $db->query("SELECT * FROM `admin_settings` WHERE `id` = 1 LIMIT 1");
-        $settingsCache = $stmt ? ($stmt->fetch(PDO::FETCH_ASSOC) ?: []) : [];
+
+        $stmt = $db->query("
+            SELECT *
+            FROM `admin_settings`
+            WHERE `id` = 1
+            LIMIT 1
+        ");
+
+        $settingsCache = $stmt
+            ? ($stmt->fetch(PDO::FETCH_ASSOC) ?: [])
+            : [];
     }
 
-    return ($settingsCache[$key] !== null && $settingsCache[$key] !== '')
-        ? $settingsCache[$key]
+    $value = $settingsCache[$key] ?? null;
+
+    return ($value !== null && $value !== '')
+        ? $value
         : $default;
 }
 
-// Get full URL for logo or favicon with automatic fallback
-function getSiteImageUrl(string $column, string $fallbackUrl = ''): string
-{
+// ==========================================
+// SITE IMAGE URL
+// ==========================================
+
+function getSiteImageUrl(
+    string $column,
+    string $fallbackUrl = ''
+): string {
+
     $path = getSiteSetting($column, '');
+
     if ($path !== '') {
-        return rtrim(ADMIN_URL, '/') . '/' . ltrim($path, '/');
+        return rtrim(ADMIN_URL, '/') .
+            '/' .
+            ltrim($path, '/');
     }
+
     return $fallbackUrl;
 }
 
+// ==========================================
+// PAGE TITLE
+// ==========================================
 
 function getPageTitle(string $pageName = ''): string
 {
-    $siteName = htmlspecialchars(getSiteSetting('site_name', 'AARADHANAI'));
+    $siteName = htmlspecialchars(
+        getSiteSetting('site_name', 'AARADHANAI'),
+        ENT_QUOTES,
+        'UTF-8'
+    );
+
     if ($pageName === '') {
         return $siteName;
     }
-    return $siteName . ' | ' . htmlspecialchars($pageName);
+
+    return $siteName . ' | ' . htmlspecialchars(
+        $pageName,
+        ENT_QUOTES,
+        'UTF-8'
+    );
 }
-
-

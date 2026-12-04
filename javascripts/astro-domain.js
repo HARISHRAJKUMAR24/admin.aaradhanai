@@ -1,0 +1,2176 @@
+
+(() => {
+    'use strict';
+
+    const $ = id => document.getElementById(id);
+    const form = $('astroForm');
+
+    if (!form) return;
+
+    const types = {
+        text: 'Text Input',
+        number: 'Number',
+        email: 'Email',
+        tel: 'Phone',
+        password: 'Password',
+        textarea: 'Textarea',
+        date: 'Date Picker',
+        time: 'Time Picker',
+        radio: 'Radio Buttons',
+        checkbox: 'Checkboxes',
+        select: 'Dropdown',
+        search: 'Searchable Input',
+        multiselect: 'Multi Select',
+        location: 'Birth Place / Location',
+        file: 'File Upload',
+        image: 'Image Upload',
+        toggle: 'Toggle',
+        range: 'Range Slider',
+        heading: 'Heading',
+        description: 'Description',
+        divider: 'Divider',
+        button: 'Button'
+    };
+
+    const defaults = {
+        form_config: [],
+
+        design_config: {
+            title: '',
+            buttonText: 'Generate Prediction',
+            color: '#b45309',
+            background: '#ffffff',
+            textColor: '#292524',
+            borderColor: '#d6d3d1',
+            radius: 10,
+            height: 44,
+            gap: 16,
+            padding: 20,
+            fontSize: 14,
+            fontFamily: 'Arial',
+            desktop: 2,
+            tablet: 2,
+            mobile: 1
+        },
+
+        ai_config: {
+            provider: '',
+            base_url: '',
+            model: ''
+        },
+
+        topics_config: [],
+
+        system_prompt: ''
+    };
+
+    let cfg = structuredClone(defaults);
+    let device = 'desktop';
+    let selected = null;
+    let dirty = false;
+    let saved = false;
+    let imageURL = '';
+    let manualSlug = false;
+
+    const history = [];
+    const future = [];
+    const collapsed = new Set();
+
+    const uid = () => {
+        return globalThis.crypto?.randomUUID?.() ||
+            'id_' + Date.now() + '_' +
+            Math.random().toString(36).slice(2);
+    };
+
+    const fields = () => cfg.form_config;
+
+    function el(tag, cls = '', text = '') {
+        const node = document.createElement(tag);
+        node.className = cls;
+        node.textContent = text;
+        return node;
+    }
+
+    function btn(text, callback) {
+        const button = el('button', 'ad-btn', text);
+        button.type = 'button';
+        button.onclick = callback;
+        return button;
+    }
+
+    function touch() {
+        dirty = true;
+        saved = false;
+
+        if ($('saveBtn')) {
+            $('saveBtn').disabled = false;
+        }
+    }
+
+    function checkpoint() {
+        history.push(JSON.stringify(cfg));
+
+        if (history.length > 50) {
+            history.shift();
+        }
+
+        future.length = 0;
+        touch();
+    }
+
+    function change(callback) {
+        checkpoint();
+        callback();
+        renderAll();
+    }
+
+    function restore(from, to) {
+        if (!from.length) return;
+
+        to.push(JSON.stringify(cfg));
+        cfg = JSON.parse(from.pop());
+
+        touch();
+        renderAll();
+    }
+
+    function move(items, from, to) {
+        if (to < 0 || to >= items.length) return;
+
+        const [item] = items.splice(from, 1);
+        items.splice(to, 0, item);
+    }
+
+    function slugify(value) {
+        return String(value)
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+    }
+
+    function fieldKey(label, type, id) {
+        let key = String(label)
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '');
+
+        if (!key || !/^[a-z]/.test(key)) {
+            key = type + '_' + id.slice(0, 8);
+        }
+
+        const existing = fields()
+            .filter(f => f.id !== id)
+            .map(f => f.key);
+
+        const original = key;
+        let count = 2;
+
+        while (existing.includes(key)) {
+            key = original + '_' + count++;
+        }
+
+        return key;
+    }
+
+    // Common input control
+
+    function control(
+        parent,
+        label,
+        value,
+        callback,
+        options = {}
+    ) {
+        const wrapper = el('label', 'block min-w-0');
+
+        wrapper.append(
+            el('span', 'ad-label', label)
+        );
+
+        let input;
+
+        if (options.options) {
+            input = el('select', 'ad-input');
+
+            options.options.forEach(item => {
+                const val = typeof item === 'object'
+                    ? item.value : item;
+
+                const title = typeof item === 'object'
+                    ? item.label : item;
+
+                const option = el('option', '', title);
+                option.value = val;
+
+                input.append(option);
+            });
+
+        } else if (options.type === 'textarea') {
+
+            input = el('textarea', 'ad-input');
+            input.rows = options.rows || 3;
+
+        } else {
+
+            input = el(
+                'input',
+                options.type === 'checkbox'
+                    ? 'mr-2'
+                    : 'ad-input'
+            );
+
+            input.type = options.type || 'text';
+
+            if (options.min !== undefined) {
+                input.min = options.min;
+            }
+
+            if (options.max !== undefined) {
+                input.max = options.max;
+            }
+
+            if (options.step !== undefined) {
+                input.step = options.step;
+            }
+        }
+
+        if (input.type === 'checkbox') {
+            input.checked = Boolean(value);
+        } else {
+            input.value = value ?? '';
+        }
+
+        input.addEventListener('input', () => {
+            let result = input.value;
+
+            if (input.type === 'checkbox') {
+                result = input.checked;
+            }
+
+            if (
+                input.type === 'number' ||
+                input.type === 'range'
+            ) {
+                result = input.value === ''
+                    ? null
+                    : Number(input.value);
+            }
+
+            callback(result);
+        });
+
+        wrapper.append(input);
+        parent.append(wrapper);
+
+        return input;
+    }
+
+    // Tabs
+
+    function tab(name) {
+        document.querySelectorAll('[data-tab]')
+            .forEach(button => {
+                button.classList.toggle(
+                    'active',
+                    button.dataset.tab === name
+                );
+            });
+
+        document.querySelectorAll('[data-panel]')
+            .forEach(panel => {
+                panel.hidden =
+                    panel.dataset.panel !== name;
+            });
+    }
+
+    document.querySelectorAll('[data-tab]')
+        .forEach(button => {
+            button.onclick = () => tab(button.dataset.tab);
+        });
+
+    // Component selector
+
+    if ($('componentType')) {
+        $('componentType').replaceChildren();
+
+        Object.entries(types).forEach(([key, label]) => {
+            const option = el('option', '', label);
+            option.value = key;
+
+            $('componentType').append(option);
+        });
+    }
+
+    // Add form field
+
+    function addField() {
+        const type = $('componentType').value;
+        const id = uid();
+
+        const label = {
+            text: 'Full Name',
+            date: 'Date of Birth',
+            time: 'Birth Time',
+            location: 'Birth Place',
+            button: 'Generate Prediction'
+        }[type] || types[type];
+
+        change(() => {
+            selected = id;
+
+            fields().push({
+                id,
+                type,
+                key: fieldKey(label, type, id),
+                label,
+                placeholder: '',
+                default: '',
+                help: '',
+                required: false,
+                readonly: false,
+                disabled: false,
+
+                options: ['Option 1', 'Option 2'],
+
+                width: 1,
+                radius: null,
+                height: null,
+
+                format: '12',
+                timeStyle: 'dropdown',
+                ampmStyle: 'toggle',
+                seconds: false,
+                minuteStep: 1,
+
+                dateStyle: 'native',
+                dateFormat: 'DD/MM/YYYY',
+
+                choiceStyle: 'radio'
+            });
+        });
+
+        requestAnimationFrame(() => {
+            $('field-editor-' + id)?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest'
+            });
+        });
+    }
+
+    if ($('addField')) {
+        $('addField').onclick = addField;
+    }
+
+    // Form field settings
+
+    function layers() {
+        const root = $('layers');
+
+        if (!root) return;
+
+        root.replaceChildren();
+
+        if (!fields().length) {
+            root.append(
+                el(
+                    'p',
+                    'ad-card text-sm text-stone-500',
+                    'Select an input type and click Add Field.'
+                )
+            );
+
+            return;
+        }
+
+        fields().forEach((field, index) => {
+
+            const card = el(
+                'details',
+                'ad-card ad-field-card'
+            );
+
+            card.id = 'field-editor-' + field.id;
+            card.open = !collapsed.has(field.id);
+
+            card.ontoggle = () => {
+                if (card.open) {
+                    collapsed.delete(field.id);
+                } else {
+                    collapsed.add(field.id);
+                }
+            };
+
+            const heading = el(
+                'summary',
+                'font-semibold text-sm',
+                `${index + 1}. ${field.label} · ${types[field.type]}`
+            );
+
+            card.append(heading);
+
+            const actions = el(
+                'div',
+                'flex flex-wrap gap-2 my-3'
+            );
+
+            const up = btn('↑ Move up', () => {
+                change(() => {
+                    move(fields(), index, index - 1);
+                });
+            });
+
+            up.disabled = index === 0;
+
+            const down = btn('↓ Move down', () => {
+                change(() => {
+                    move(fields(), index, index + 1);
+                });
+            });
+
+            down.disabled =
+                index === fields().length - 1;
+
+            const duplicate = btn('Duplicate', () => {
+                change(() => {
+                    const copy = structuredClone(field);
+
+                    copy.id = uid();
+                    copy.key = fieldKey(
+                        copy.label,
+                        copy.type,
+                        copy.id
+                    );
+
+                    fields().splice(index + 1, 0, copy);
+                    selected = copy.id;
+                });
+            });
+
+            const remove = btn('Remove', () => {
+                if (!confirm('Remove this field?')) return;
+
+                change(() => {
+                    fields().splice(index, 1);
+                });
+            });
+
+            actions.append(
+                up,
+                down,
+                duplicate,
+                remove
+            );
+
+            card.append(actions);
+
+            const grid = el('div', 'ad-field-grid');
+            card.append(grid);
+
+            function c(
+                key,
+                label,
+                options = {},
+                parent = grid
+            ) {
+                return control(
+                    parent,
+                    label,
+                    field[key],
+                    value => {
+                        checkpoint();
+
+                        field[key] = value;
+
+                        if (key === 'label') {
+                            field.key = fieldKey(
+                                value,
+                                field.type,
+                                field.id
+                            );
+                        }
+
+                        heading.textContent =
+                            `${index + 1}. ${field.label} · ${types[field.type]}`;
+
+                        preview();
+                    },
+                    options
+                );
+            }
+
+            c('label', 'Field Label');
+
+            const decorative = [
+                'heading',
+                'description',
+                'divider',
+                'button'
+            ].includes(field.type);
+
+            if (!decorative) {
+                c('placeholder', 'Placeholder');
+                c('default', 'Default Value');
+
+                c('required', 'Required', {
+                    type: 'checkbox'
+                });
+            }
+
+            c('width', 'Field Width', {
+                options: [
+                    { label: '1 Column', value: '1' },
+                    { label: '2 Columns', value: '2' },
+                    { label: '3 Columns', value: '3' },
+                    { label: '4 Columns', value: '4' }
+                ]
+            });
+
+            // Radio, dropdown and checkbox settings
+
+            if ([
+                'radio',
+                'checkbox',
+                'select',
+                'multiselect',
+                'search'
+            ].includes(field.type)) {
+
+                control(
+                    grid,
+                    'Options (one per line)',
+                    (field.options || []).join('\n'),
+                    value => {
+                        checkpoint();
+
+                        field.options = value
+                            .split('\n')
+                            .map(v => v.trim())
+                            .filter(Boolean);
+
+                        preview();
+                    },
+                    {
+                        type: 'textarea',
+                        rows: 4
+                    }
+                );
+
+                c('choiceStyle', 'Selection Style', {
+                    options: [
+                        'radio',
+                        'card',
+                        'toggle',
+                        'dropdown'
+                    ]
+                });
+            }
+
+            // Date settings
+
+            if (field.type === 'date') {
+
+                c('dateStyle', 'Date Input Style', {
+                    options: [
+                        { label: 'Date Picker', value: 'native' },
+                        { label: 'Separate Inputs', value: 'split' },
+                        { label: 'Dropdowns', value: 'dropdown' }
+                    ]
+                });
+
+                c('dateFormat', 'Date Format', {
+                    options: [
+                        'DD/MM/YYYY',
+                        'MM/DD/YYYY',
+                        'YYYY-MM-DD'
+                    ]
+                });
+            }
+
+            // Time settings
+
+            if (field.type === 'time') {
+
+                c('format', 'Time Format', {
+                    options: [
+                        { label: '12 Hour (AM/PM)', value: '12' },
+                        { label: '24 Hour', value: '24' }
+                    ]
+                });
+
+                c('timeStyle', 'Time Input Style', {
+                    options: [
+                        { label: 'Dropdown', value: 'dropdown' },
+                        { label: 'Separate Inputs', value: 'split' },
+                        { label: 'Native Time Picker', value: 'native' }
+                    ]
+                });
+
+                c('ampmStyle', 'AM / PM Style', {
+                    options: [
+                        'toggle',
+                        'radio',
+                        'dropdown',
+                        'card'
+                    ]
+                });
+
+                c('seconds', 'Show Seconds', {
+                    type: 'checkbox'
+                });
+
+                c('minuteStep', 'Minute Interval', {
+                    options: ['1', '5', '10', '15', '30']
+                });
+            }
+
+            // Optional advanced field settings
+
+            const advanced = el(
+                'details',
+                'mt-4 border-t pt-3'
+            );
+
+            advanced.append(
+                el(
+                    'summary',
+                    'text-sm text-stone-600 cursor-pointer',
+                    'Field Style & Advanced Settings'
+                )
+            );
+
+            const advancedGrid = el(
+                'div',
+                'ad-field-grid mt-3'
+            );
+
+            advanced.append(advancedGrid);
+
+            c('help', 'Help Text', {}, advancedGrid);
+
+            c('radius', 'Border Radius', {
+                type: 'number',
+                min: 0,
+                max: 40
+            }, advancedGrid);
+
+            c('height', 'Field Height', {
+                type: 'number',
+                min: 24,
+                max: 100
+            }, advancedGrid);
+
+            c('readonly', 'Readonly', {
+                type: 'checkbox'
+            }, advancedGrid);
+
+            c('disabled', 'Disabled', {
+                type: 'checkbox'
+            }, advancedGrid);
+
+            if (['number', 'range', 'date'].includes(field.type)) {
+                c('min', 'Minimum', {}, advancedGrid);
+                c('max', 'Maximum', {}, advancedGrid);
+            }
+
+            card.append(advanced);
+            root.append(card);
+        });
+    }
+
+    // Live form preview
+
+    function preview() {
+        const root = $('preview');
+
+        if (!root) return;
+
+        const d = cfg.design_config;
+
+        root.replaceChildren();
+
+        Object.assign(root.style, {
+            maxWidth: device === 'mobile'
+                ? '375px'
+                : device === 'tablet'
+                    ? '768px'
+                    : '100%',
+
+            margin: '0 auto',
+            background: d.background,
+            color: d.textColor,
+            fontFamily: d.fontFamily,
+            fontSize: d.fontSize + 'px',
+            padding: d.padding + 'px'
+        });
+
+        root.append(
+            el(
+                'h2',
+                'text-xl font-bold mb-4',
+                d.title ||
+                form.elements.name?.value ||
+                'Form Preview'
+            )
+        );
+
+        const columns = Math.max(
+            1,
+            Math.min(4, Number(d[device]) || 1)
+        );
+
+        const grid = el('div');
+
+        Object.assign(grid.style, {
+            display: 'grid',
+            gridTemplateColumns:
+                `repeat(${columns}, minmax(0, 1fr))`,
+            gap: d.gap + 'px'
+        });
+
+        root.append(grid);
+
+        function decorate(input, field) {
+
+            Object.assign(input.style, {
+                width: '100%',
+                minWidth: '0',
+                border: '1px solid ' + d.borderColor,
+                borderRadius:
+                    (field.radius ?? d.radius) + 'px',
+                minHeight:
+                    (field.height ?? d.height) + 'px',
+                padding: '8px',
+                background: 'transparent'
+            });
+
+            input.disabled = Boolean(field.disabled);
+
+            if ('readOnly' in input) {
+                input.readOnly = Boolean(field.readonly);
+            }
+
+            return input;
+        }
+
+        function select(values, field) {
+            const input = el('select');
+
+            values.forEach(value => {
+                const option = el(
+                    'option',
+                    '',
+                    String(value)
+                );
+
+                option.value = value;
+                input.append(option);
+            });
+
+            return decorate(input, field);
+        }
+
+        function sequence(start, end, step = 1) {
+            const values = [];
+
+            step = Math.max(1, Number(step) || 1);
+
+            for (let i = start; i <= end; i += step) {
+                values.push(String(i).padStart(2, '0'));
+            }
+
+            return values;
+        }
+
+        function previewButton(label) {
+            const button = el(
+                'button',
+                'font-semibold',
+                label
+            );
+
+            button.type = 'button';
+
+            Object.assign(button.style, {
+                background: d.color,
+                color: '#ffffff',
+                padding: '12px',
+                borderRadius: d.radius + 'px',
+                width: '100%'
+            });
+
+            return button;
+        }
+
+        fields().forEach(field => {
+
+            const wrapper = el('div', 'min-w-0');
+
+            wrapper.style.gridColumn =
+                'span ' + Math.min(
+                    columns,
+                    Math.max(1, Number(field.width) || 1)
+                );
+
+            wrapper.onclick = () => {
+                selected = field.id;
+
+                const editor = $('field-editor-' + field.id);
+
+                if (editor) {
+                    editor.open = true;
+
+                    editor.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'nearest'
+                    });
+                }
+            };
+
+            grid.append(wrapper);
+
+            if (field.type === 'divider') {
+                wrapper.append(el('hr'));
+                return;
+            }
+
+            if (field.type === 'heading') {
+                wrapper.append(
+                    el('h3', 'font-bold text-lg', field.label)
+                );
+
+                return;
+            }
+
+            if (field.type === 'description') {
+                wrapper.append(el('p', '', field.label));
+                return;
+            }
+
+            if (field.type === 'button') {
+                wrapper.append(previewButton(field.label));
+                return;
+            }
+
+            wrapper.append(
+                el(
+                    'label',
+                    'block font-semibold mb-1',
+                    field.label + (field.required ? ' *' : '')
+                )
+            );
+
+            // Separate time controls
+
+            if (
+                field.type === 'time' &&
+                field.timeStyle !== 'native'
+            ) {
+                const row = el('div', 'flex flex-wrap gap-2');
+
+                const is12 = field.format === '12';
+
+                const hourValues = sequence(
+                    is12 ? 1 : 0,
+                    is12 ? 12 : 23
+                );
+
+                const minuteValues = sequence(
+                    0,
+                    59,
+                    field.minuteStep
+                );
+
+                const parts = [
+                    ['HH', hourValues],
+                    ['MM', minuteValues]
+                ];
+
+                if (field.seconds) {
+                    parts.push(['SS', sequence(0, 59)]);
+                }
+
+                parts.forEach(([placeholder, values]) => {
+
+                    let input;
+
+                    if (field.timeStyle === 'dropdown') {
+
+                        input = select(values, field);
+
+                    } else {
+
+                        input = el('input');
+                        input.type = 'number';
+                        input.placeholder = placeholder;
+                        input.min = Number(values[0]);
+                        input.max = Number(values.at(-1));
+
+                        decorate(input, field);
+                    }
+
+                    input.style.flex = '1';
+                    input.style.width = '0';
+
+                    row.append(input);
+                });
+
+                if (is12) {
+
+                    if (field.ampmStyle === 'dropdown') {
+
+                        const ampm = select(['AM', 'PM'], field);
+
+                        ampm.style.width = '75px';
+                        row.append(ampm);
+
+                    } else {
+
+                        const choices = el(
+                            'div',
+                            'flex items-center gap-1'
+                        );
+
+                        ['AM', 'PM'].forEach(value => {
+
+                            const label = el(
+                                'label',
+                                'border rounded-lg px-2 py-2 cursor-pointer'
+                            );
+
+                            const input = el('input');
+
+                            input.type = 'radio';
+                            input.name = 'ampm_' + field.id;
+                            input.value = value;
+                            input.checked = value === 'AM';
+                            input.disabled = Boolean(field.disabled);
+
+                            if (field.ampmStyle !== 'radio') {
+                                input.className = 'sr-only';
+
+                                label.style.background =
+                                    input.checked ? d.color : '';
+
+                                label.style.color =
+                                    input.checked ? '#ffffff' : '';
+
+                                input.onchange = () => {
+                                    choices.querySelectorAll('label')
+                                        .forEach(item => {
+                                            const checked =
+                                                item.querySelector('input').checked;
+
+                                            item.style.background =
+                                                checked ? d.color : '';
+
+                                            item.style.color =
+                                                checked ? '#ffffff' : '';
+                                        });
+                                };
+                            }
+
+                            label.append(
+                                input,
+                                document.createTextNode(' ' + value)
+                            );
+
+                            choices.append(label);
+                        });
+
+                        row.append(choices);
+                    }
+                }
+
+                wrapper.append(row);
+                return;
+            }
+
+            // Separate date controls
+
+            if (
+                field.type === 'date' &&
+                field.dateStyle !== 'native'
+            ) {
+                const row = el('div', 'flex gap-2');
+
+                const parts = {
+                    DD: sequence(1, 31),
+                    MM: sequence(1, 12),
+                    YYYY: sequence(
+                        1900,
+                        new Date().getFullYear()
+                    ).reverse()
+                };
+
+                const format =
+                    field.dateFormat || 'DD/MM/YYYY';
+
+                format.split(/[-/]/).forEach(part => {
+
+                    const values = parts[part];
+
+                    if (!values) return;
+
+                    let input;
+
+                    if (field.dateStyle === 'dropdown') {
+
+                        input = select(values, field);
+
+                    } else {
+
+                        input = el('input');
+                        input.type = 'number';
+                        input.placeholder = part;
+                        input.min = Math.min(...values.map(Number));
+                        input.max = Math.max(...values.map(Number));
+
+                        decorate(input, field);
+                    }
+
+                    input.style.flex = '1';
+                    input.style.width = '0';
+
+                    row.append(input);
+                });
+
+                wrapper.append(row);
+                return;
+            }
+
+            // Radio and checkbox controls
+
+            if (
+                ['radio', 'checkbox', 'toggle']
+                    .includes(field.type) &&
+                field.choiceStyle !== 'dropdown'
+            ) {
+                const row = el(
+                    'div',
+                    'flex flex-wrap gap-2'
+                );
+
+                const values = field.type === 'toggle'
+                    ? ['Enabled']
+                    : field.options || [];
+
+                values.forEach(value => {
+
+                    const label = el(
+                        'label',
+                        field.choiceStyle === 'radio'
+                            ? 'flex items-center gap-1'
+                            : 'border rounded-lg p-2 cursor-pointer'
+                    );
+
+                    const input = el('input');
+
+                    input.type = field.type === 'radio'
+                        ? 'radio'
+                        : 'checkbox';
+
+                    input.name = 'preview_' + field.id;
+                    input.value = value;
+                    input.disabled = Boolean(field.disabled);
+
+                    label.append(
+                        input,
+                        document.createTextNode(' ' + value)
+                    );
+
+                    row.append(label);
+                });
+
+                wrapper.append(row);
+                return;
+            }
+
+            // Other input controls
+
+            let input;
+
+            if ([
+                'select',
+                'multiselect',
+                'radio',
+                'checkbox',
+                'toggle'
+            ].includes(field.type)) {
+
+                input = select(field.options || [], field);
+                input.multiple = field.type === 'multiselect';
+
+            } else if (field.type === 'textarea') {
+
+                input = decorate(el('textarea'), field);
+                input.rows = 3;
+
+            } else {
+
+                input = el('input');
+
+                input.type = {
+                    location: 'text',
+                    image: 'file'
+                }[field.type] || field.type;
+
+                decorate(input, field);
+
+                if (field.type === 'image') {
+                    input.accept = 'image/*';
+                }
+
+                if (field.min != null) {
+                    input.min = field.min;
+                }
+
+                if (field.max != null) {
+                    input.max = field.max;
+                }
+
+                if (field.type === 'time') {
+                    input.step = field.seconds ? 1 : 60;
+                }
+
+                if (field.type === 'search') {
+
+                    const list = el('datalist');
+                    list.id = 'options_' + field.id;
+
+                    (field.options || []).forEach(value => {
+                        const option = el('option');
+                        option.value = value;
+                        list.append(option);
+                    });
+
+                    input.setAttribute('list', list.id);
+                    wrapper.append(list);
+                }
+            }
+
+            input.placeholder = field.placeholder || '';
+
+            if (input.type !== 'file') {
+                input.value = field.default || '';
+            }
+
+            wrapper.append(input);
+
+            if (field.help) {
+                wrapper.append(
+                    el('p', 'text-xs mt-1', field.help)
+                );
+            }
+        });
+
+        if (
+            fields().length &&
+            !fields().some(field => field.type === 'button')
+        ) {
+            const wrapper = el('div', 'mt-4');
+
+            wrapper.append(
+                previewButton(
+                    d.buttonText || 'Generate Prediction'
+                )
+            );
+
+            root.append(wrapper);
+        }
+
+        if (!fields().length) {
+            root.append(
+                el(
+                    'p',
+                    'text-sm text-stone-500',
+                    'Add fields to see your form preview.'
+                )
+            );
+        }
+    }
+
+    // Common configuration group
+
+    function group(id, object, specs, after = () => { }) {
+        const root = $(id);
+
+        if (!root) return;
+
+        root.replaceChildren();
+
+        specs.forEach(([key, label, options]) => {
+
+            control(
+                root,
+                label,
+                object[key],
+                value => {
+                    checkpoint();
+                    object[key] = value;
+                    after(key, value);
+                },
+                options || {}
+            );
+        });
+    }
+
+    // Form design settings
+
+    function design() {
+        group(
+            'designControls',
+            cfg.design_config,
+            [
+                ['title', 'Form Title'],
+                ['buttonText', 'Button Text'],
+
+                ['color', 'Button / Primary Color', {
+                    type: 'color'
+                }],
+
+                ['background', 'Background Color', {
+                    type: 'color'
+                }],
+
+                ['textColor', 'Text Color', {
+                    type: 'color'
+                }],
+
+                ['borderColor', 'Border Color', {
+                    type: 'color'
+                }],
+
+                ['radius', 'Border Radius', {
+                    type: 'number',
+                    min: 0,
+                    max: 40
+                }],
+
+                ['height', 'Input Height', {
+                    type: 'number',
+                    min: 24,
+                    max: 100
+                }],
+
+                ['gap', 'Field Spacing', {
+                    type: 'number',
+                    min: 0,
+                    max: 50
+                }],
+
+                ['padding', 'Form Padding', {
+                    type: 'number',
+                    min: 0,
+                    max: 50
+                }],
+
+                ['fontSize', 'Font Size', {
+                    type: 'number',
+                    min: 10,
+                    max: 30
+                }],
+
+                ['fontFamily', 'Font Family', {
+                    options: [
+                        'Arial',
+                        'Verdana',
+                        'Georgia',
+                        'Tahoma',
+                        'sans-serif'
+                    ]
+                }],
+
+                ['desktop', 'Desktop Columns', {
+                    type: 'number',
+                    min: 1,
+                    max: 4
+                }],
+
+                ['tablet', 'Tablet Columns', {
+                    type: 'number',
+                    min: 1,
+                    max: 4
+                }],
+
+                ['mobile', 'Mobile Columns', {
+                    type: 'number',
+                    min: 1,
+                    max: 2
+                }]
+            ],
+            preview
+        );
+    }
+
+    // Basic AI configuration
+
+    function ai() {
+        group('aiControls', cfg.ai_config, [
+            ['provider', 'AI Provider'],
+            ['base_url', 'API Base URL', { type: 'url' }],
+            ['model', 'Model ID']
+        ]);
+    }
+
+    // System prompt
+
+    function prompts() {
+        const root = $('promptControls');
+
+        if (!root) return;
+
+        root.replaceChildren();
+
+        const input = control(
+            root,
+            'System Prompt',
+            cfg.system_prompt,
+            value => {
+                checkpoint();
+                cfg.system_prompt = value;
+            },
+            {
+                type: 'textarea',
+                rows: 16
+            }
+        );
+
+        input.id = 'systemPromptInput';
+
+        input.placeholder =
+            'Enter instructions for your AI astrologer...';
+    }
+
+    // Dynamic prompt variables
+
+    function variables() {
+        const root = $('variables');
+
+        if (!root) return;
+
+        root.replaceChildren();
+
+        [
+            'form_data',
+            'calculated_data',
+            'selected_topic',
+            'current_date',
+            'language'
+        ].forEach(key => {
+
+            const variable = '{{' + key + '}}';
+
+            root.append(
+                btn(variable, () => {
+
+                    const input = $('systemPromptInput');
+
+                    if (!input) return;
+
+                    checkpoint();
+
+                    const start = input.selectionStart;
+                    const end = input.selectionEnd;
+
+                    input.setRangeText(
+                        variable,
+                        start,
+                        end,
+                        'end'
+                    );
+
+                    cfg.system_prompt = input.value;
+
+                    input.focus();
+                })
+            );
+        });
+    }
+
+    // Prediction topics
+
+    function addTopic() {
+        const input = $('topicInput');
+
+        if (!input) return;
+
+        const value = input.value.trim();
+
+        if (!value) return;
+
+        if (
+            cfg.topics_config.some(topic =>
+                topic.toLowerCase() === value.toLowerCase()
+            )
+        ) {
+            dialog(
+                'Duplicate Topic',
+                'This topic is already added.'
+            );
+
+            return;
+        }
+
+        change(() => {
+            cfg.topics_config.push(value);
+        });
+
+        input.value = '';
+        input.focus();
+    }
+
+    if ($('addTopic')) {
+        $('addTopic').onclick = addTopic;
+    }
+
+    if ($('topicInput')) {
+        $('topicInput').onkeydown = event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                addTopic();
+            }
+        };
+    }
+
+    function topics() {
+        const root = $('topics');
+
+        if (!root) return;
+
+        root.replaceChildren();
+
+        cfg.topics_config.forEach((topic, index) => {
+
+            const row = el(
+                'div',
+                'flex items-center gap-2 border rounded-xl p-3'
+            );
+
+            const title = el(
+                'strong',
+                'flex-1 text-sm',
+                topic
+            );
+
+            const up = btn('↑', () => {
+                change(() => {
+                    move(
+                        cfg.topics_config,
+                        index,
+                        index - 1
+                    );
+                });
+            });
+
+            up.disabled = index === 0;
+
+            const down = btn('↓', () => {
+                change(() => {
+                    move(
+                        cfg.topics_config,
+                        index,
+                        index + 1
+                    );
+                });
+            });
+
+            down.disabled =
+                index === cfg.topics_config.length - 1;
+
+            const remove = btn('×', () => {
+                change(() => {
+                    cfg.topics_config.splice(index, 1);
+                });
+            });
+
+            row.append(title, up, down, remove);
+            root.append(row);
+        });
+
+        if (!cfg.topics_config.length) {
+            root.append(
+                el(
+                    'p',
+                    'text-sm text-stone-500',
+                    'Add your prediction topics.'
+                )
+            );
+        }
+    }
+
+    // Languages
+
+    function languages() {
+        return Array.from(
+            form.querySelectorAll(
+                '[name="languages[]"]:checked'
+            ),
+            input => input.value
+        );
+    }
+
+    function setLanguages(values) {
+        form.querySelectorAll('[name="languages[]"]')
+            .forEach(input => {
+                input.checked = values.includes(input.value);
+            });
+
+        touch();
+    }
+
+    if ($('allLang')) {
+        $('allLang').onclick = () => {
+
+            const values = Array.from(
+                form.querySelectorAll('[name="languages[]"]'),
+                input => input.value
+            );
+
+            setLanguages(values);
+        };
+    }
+
+    if ($('clearLang')) {
+        $('clearLang').onclick = () => setLanguages([]);
+    }
+
+    // Automatic slug
+
+    if (form.elements.slug) {
+        form.elements.slug.oninput = () => {
+            manualSlug = true;
+        };
+    }
+
+    if (form.elements.name) {
+        form.elements.name.oninput = () => {
+
+            if (!manualSlug && form.elements.slug) {
+                form.elements.slug.value =
+                    slugify(form.elements.name.value);
+            }
+
+            preview();
+        };
+    }
+
+    form.addEventListener('input', touch);
+
+    // Image upload
+
+    function image() {
+        const input = $('mainImage');
+        const imagePreview = $('imagePreview');
+
+        if (!input || !imagePreview) return;
+
+        const file = input.files[0];
+
+        if (imageURL) {
+            URL.revokeObjectURL(imageURL);
+            imageURL = '';
+        }
+
+        imagePreview.hidden = true;
+        imagePreview.removeAttribute('src');
+
+        if (!file) return;
+
+        const allowed = [
+            'image/png',
+            'image/jpeg',
+            'image/webp'
+        ];
+
+        if (
+            !allowed.includes(file.type) ||
+            file.size > 3 * 1024 * 1024
+        ) {
+            input.value = '';
+
+            dialog(
+                'Invalid Image',
+                'Choose PNG, JPG or WEBP under 3 MB.'
+            );
+
+            return;
+        }
+
+        imageURL = URL.createObjectURL(file);
+
+        imagePreview.src = imageURL;
+        imagePreview.hidden = false;
+
+        touch();
+    }
+
+    if ($('mainImage')) {
+        $('mainImage').onchange = image;
+    }
+
+    if ($('removeImage')) {
+        $('removeImage').onclick = () => {
+
+            if (!confirm('Remove selected image?')) return;
+
+            $('mainImage').value = '';
+
+            image();
+            touch();
+        };
+    }
+
+    if ($('imageZone')) {
+
+        $('imageZone').ondragover = event => {
+            event.preventDefault();
+        };
+
+        $('imageZone').ondrop = event => {
+
+            event.preventDefault();
+
+            if (event.dataTransfer.files.length) {
+
+                const transfer = new DataTransfer();
+
+                transfer.items.add(
+                    event.dataTransfer.files[0]
+                );
+
+                $('mainImage').files = transfer.files;
+
+                image();
+            }
+        };
+    }
+
+    // Dialog
+
+    function dialog(title, message) {
+        if (
+            !$('adDialog') ||
+            !$('dialogTitle') ||
+            !$('dialogMessage')
+        ) {
+            alert(title + '\n\n' + message);
+            return;
+        }
+
+        $('dialogTitle').textContent = title;
+        $('dialogMessage').textContent = message;
+
+        if (!$('adDialog').open) {
+            $('adDialog').showModal();
+        }
+    }
+
+    if ($('dialogClose')) {
+        $('dialogClose').onclick = () => {
+            $('adDialog').close();
+        };
+    }
+
+    // Export JSON
+
+    if ($('exportConfig')) {
+        $('exportConfig').onclick = () => {
+
+            const general = {
+                languages: languages()
+            };
+
+            [
+                'name',
+                'slug',
+                'short_description',
+                'description',
+                'status',
+                'publish_status'
+            ].forEach(key => {
+                general[key] =
+                    form.elements[key]?.value || '';
+            });
+
+            const data = {
+                version: 2,
+                general,
+                ...cfg
+            };
+
+            const blob = new Blob(
+                [JSON.stringify(data, null, 2)],
+                { type: 'application/json' }
+            );
+
+            const url = URL.createObjectURL(blob);
+            const link = el('a');
+
+            link.href = url;
+
+            link.download =
+                (general.slug || 'astro-domain') + '.json';
+
+            document.body.append(link);
+            link.click();
+            link.remove();
+
+            setTimeout(() => {
+                URL.revokeObjectURL(url);
+            }, 1000);
+        };
+    }
+
+    // Import JSON
+    // Supports old and new configuration structures.
+
+    if ($('importConfig')) {
+        $('importConfig').onchange = async event => {
+
+            try {
+                const file = event.target.files[0];
+
+                if (!file) return;
+
+                if (file.size > 1024 * 1024) {
+                    throw Error('JSON file must be under 1 MB.');
+                }
+
+                const data = JSON.parse(await file.text());
+
+                if (
+                    !Array.isArray(data.form_config) ||
+                    !Array.isArray(data.topics_config)
+                ) {
+                    throw Error('Invalid Astro Domain JSON.');
+                }
+
+                if (
+                    data.form_config.length > 200 ||
+                    data.topics_config.length > 100
+                ) {
+                    throw Error('Configuration is too large.');
+                }
+
+                const next = structuredClone(defaults);
+
+                next.form_config = data.form_config.map(field => {
+
+                    if (!field || !Object.hasOwn(types, field.type)) {
+                        throw Error('Unsupported field type.');
+                    }
+
+                    return {
+                        ...field,
+
+                        id: uid(),
+
+                        label: String(
+                            field.label || types[field.type]
+                        ),
+
+                        options: Array.isArray(field.options)
+                            ? field.options.map(String)
+                            : []
+                    };
+                });
+
+                if (data.design_config) {
+                    Object.keys(next.design_config)
+                        .forEach(key => {
+                            if (
+                                Object.hasOwn(
+                                    data.design_config,
+                                    key
+                                )
+                            ) {
+                                next.design_config[key] =
+                                    data.design_config[key];
+                            }
+                        });
+                }
+
+                if (data.ai_config) {
+                    next.ai_config = {
+                        provider: String(data.ai_config.provider ?? '').trim(),
+                        base_url: String(data.ai_config.base_url ?? '').trim(),
+                        model: String(data.ai_config.model ?? '').trim()
+                    };
+                }
+
+                next.topics_config = [
+                    ...new Set(
+                        data.topics_config
+                            .map(topic =>
+                                typeof topic === 'string'
+                                    ? topic
+                                    : topic?.title || ''
+                            )
+                            .map(topic => topic.trim())
+                            .filter(Boolean)
+                    )
+                ];
+
+                next.system_prompt = String(
+                    data.system_prompt ||
+                    data.prompt_config?.system_prompt ||
+                    ''
+                );
+
+                checkpoint();
+                cfg = next;
+
+                fields().forEach(field => {
+
+                    if (
+                        !field.key ||
+                        !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(field.key) ||
+                        fields().filter(f => f.key === field.key).length > 1
+                    ) {
+                        field.key = fieldKey(
+                            field.label,
+                            field.type,
+                            field.id
+                        );
+                    }
+                });
+
+                const general = data.general || {};
+
+                [
+                    'name',
+                    'slug',
+                    'short_description',
+                    'description',
+                    'status',
+                    'publish_status'
+                ].forEach(key => {
+                    if (
+                        form.elements[key] &&
+                        general[key] !== undefined
+                    ) {
+                        form.elements[key].value = general[key];
+                    }
+                });
+
+                const importedLanguages =
+                    general.languages ||
+                    data.languages ||
+                    data.prompt_config?.languages ||
+                    [general.language || 'ta'];
+
+                setLanguages(
+                    Array.isArray(importedLanguages)
+                        ? importedLanguages
+                        : ['ta']
+                );
+
+                manualSlug = Boolean(
+                    form.elements.slug?.value
+                );
+
+                selected = null;
+
+                renderAll();
+
+                dialog(
+                    'Import Successful',
+                    'Astro Domain configuration imported. Enter your API key and save.'
+                );
+
+            } catch (error) {
+
+                dialog('Import Failed', error.message);
+
+            } finally {
+
+                event.target.value = '';
+            }
+        };
+    }
+
+    // Save Astro Domain
+
+    form.onsubmit = async event => {
+
+        event.preventDefault();
+
+        if (saved) return;
+
+        const name = form.elements.name?.value.trim() || '';
+        const slug = form.elements.slug?.value.trim() || '';
+
+        if (!name) {
+            tab('general');
+            dialog('Validation', 'Enter the domain name.');
+            return;
+        }
+
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+            tab('general');
+            dialog('Validation', 'Enter a valid domain slug.');
+            return;
+        }
+
+        if (!languages().length) {
+            tab('general');
+            dialog('Validation', 'Select at least one language.');
+            return;
+        }
+
+        if (!fields().length) {
+            tab('form');
+            dialog('Validation', 'Add at least one form field.');
+            return;
+        }
+
+        if (!cfg.topics_config.length) {
+            tab('topics');
+            dialog('Validation', 'Add at least one topic.');
+            return;
+        }
+
+        if (!cfg.system_prompt.trim()) {
+            dialog('Validation', 'Enter the system prompt.');
+            return;
+        }
+
+        const keys = fields().map(field => field.key);
+
+        if (
+            keys.some(key =>
+                !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)
+            ) ||
+            new Set(keys).size !== keys.length
+        ) {
+            dialog('Validation', 'Invalid or duplicate field names.');
+            return;
+        }
+
+        const published =
+            form.elements.publish_status?.value === 'published';
+
+        if (
+            published &&
+            (
+                !cfg.ai_config.base_url.trim() ||
+                !cfg.ai_config.model.trim()
+            )
+        ) {
+            dialog(
+                'Validation',
+                'Enter the API URL and model before publishing.'
+            );
+
+            return;
+        }
+
+        const data = new FormData(form);
+
+        // Remove old database configuration fields.
+
+        [
+            'language',
+            'sort_order',
+            'prompt_config',
+            'mapping_config',
+            'workflow_config',
+            'report_config',
+            'pdf_config',
+            'languages[]'
+        ].forEach(key => data.delete(key));
+
+        // Remove any named preview controls.
+
+        Array.from(data.keys()).forEach(key => {
+            if (
+                key.startsWith('preview_') ||
+                key.startsWith('ampm_')
+            ) {
+                data.delete(key);
+            }
+        });
+
+        // New simplified database fields.
+
+        data.set(
+            'languages',
+            JSON.stringify(languages())
+        );
+
+        data.set(
+            'form_config',
+            JSON.stringify(cfg.form_config)
+        );
+
+        data.set(
+            'design_config',
+            JSON.stringify(cfg.design_config)
+        );
+
+        data.set(
+            'ai_config',
+            JSON.stringify(cfg.ai_config)
+        );
+
+        data.set(
+            'topics_config',
+            JSON.stringify(cfg.topics_config)
+        );
+
+        data.set(
+            'system_prompt',
+            cfg.system_prompt
+        );
+
+        const button = $('saveBtn');
+
+        if (button) button.disabled = true;
+
+        if ($('saveStatus')) {
+            $('saveStatus').textContent = 'Saving...';
+        }
+
+        try {
+
+            const response = await fetch(
+                form.dataset.endpoint ||
+                'ajax/astro-domain-save.php',
+                {
+                    method: 'POST',
+                    body: data,
+                    credentials: 'same-origin'
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw Error(
+                    result.message || 'Unable to save Astro Domain.'
+                );
+            }
+
+            dirty = false;
+            saved = true;
+
+            if (form.elements.ai_api_key) {
+                form.elements.ai_api_key.value = '';
+            }
+
+            if ($('saveStatus')) {
+                $('saveStatus').textContent =
+                    'Saved #' + result.id;
+            }
+
+            dialog(
+                'Success',
+                result.message || 'Astro Domain saved successfully.'
+            );
+
+        } catch (error) {
+
+            if ($('saveStatus')) {
+                $('saveStatus').textContent = '';
+            }
+
+            dialog('Save Failed', error.message);
+
+        } finally {
+
+            if (button) button.disabled = saved;
+        }
+    };
+
+    // Undo / Redo
+
+    if ($('undo')) {
+        $('undo').onclick = () => restore(history, future);
+    }
+
+    if ($('redo')) {
+        $('redo').onclick = () => restore(future, history);
+    }
+
+    // Responsive preview
+
+    if ($('devices')) {
+        $('devices').onclick = event => {
+
+            const button = event.target.closest('[data-device]');
+
+            if (!button) return;
+
+            device = button.dataset.device;
+
+            $('devices')
+                .querySelectorAll('[data-device]')
+                .forEach(item => {
+                    item.classList.toggle(
+                        'active',
+                        item.dataset.device === device
+                    );
+                });
+
+            preview();
+        };
+    }
+
+    // Unsaved changes warning
+
+    window.addEventListener('beforeunload', event => {
+
+        if (dirty) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
+
+    // Mobile sidebar
+
+    $('openSidebarBtn')?.addEventListener('click', () => {
+
+        $('sidebar')?.classList.remove('-translate-x-full');
+        $('sidebarOverlay')?.classList.remove('hidden');
+    });
+
+    function closeSidebar() {
+
+        $('sidebar')?.classList.add('-translate-x-full');
+        $('sidebarOverlay')?.classList.add('hidden');
+    }
+
+    $('closeSidebarBtn')?.addEventListener(
+        'click',
+        closeSidebar
+    );
+
+    $('sidebarOverlay')?.addEventListener(
+        'click',
+        closeSidebar
+    );
+
+    // Admin dropdown
+
+    $('adminDropdownBtn')?.addEventListener('click', () => {
+
+        $('adminDropdownMenu')?.classList.toggle('hidden');
+    });
+
+    // Render everything
+
+    function renderAll() {
+        layers();
+        preview();
+        design();
+        ai();
+        topics();
+        prompts();
+        variables();
+    }
+
+    renderAll();
+
+})();
