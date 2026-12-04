@@ -1,4 +1,3 @@
-
 (() => {
     'use strict';
 
@@ -1606,9 +1605,28 @@
         touch();
     }
 
-    if ($('mainImage')) {
-        $('mainImage').onchange = image;
+    // Browsers may scroll the (overflow hidden) body when a file input
+    // is focused, which leaves a blank gap. Always reset it.
+    function resetPageScroll() {
+        [document.documentElement, document.body].forEach(node => {
+            node.scrollTop = 0;
+            node.scrollLeft = 0;
+        });
+        window.scrollTo(0, 0);
     }
+
+    if ($('mainImage')) {
+        $('mainImage').addEventListener('focus', resetPageScroll);
+        $('mainImage').addEventListener('click', () => {
+            requestAnimationFrame(resetPageScroll);
+        });
+        $('mainImage').onchange = () => {
+            image();
+            resetPageScroll();
+            requestAnimationFrame(resetPageScroll);
+        };
+    }
+    window.addEventListener('scroll', resetPageScroll);
 
     if ($('removeImage')) {
         $('removeImage').onclick = () => {

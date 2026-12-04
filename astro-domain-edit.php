@@ -34,6 +34,12 @@ try {
     <?php include __DIR__ . '/includes/header.php'; ?>
     <title><?= getPageTitle('Edit Astro Domain') ?></title>
     <style>
+        html,
+        body {
+            overflow: hidden;
+            overscroll-behavior: none
+        }
+
         .ad-tab.active {
             background: #b45309;
             color: white
@@ -191,7 +197,7 @@ try {
                                     <option value="published">Published</option>
                                 </select></label>
                             <div class="md:col-span-2"><span class="ad-label">Main Image (PNG, JPEG, WEBP; 3 MB)</span>
-                                <div id="imageZone" class="border-2 border-dashed rounded-xl p-5 text-center"><label for="mainImage" class="block cursor-pointer py-6 rounded-xl bg-stone-50"><strong class="block text-amber-800">Upload main image</strong><span class="text-xs text-stone-500">Browse or drag and drop · up to 3 MB</span></label><input type="file" name="main_image" id="mainImage" accept="image/png,image/jpeg,image/webp" class="sr-only"><img id="imagePreview" hidden class="max-h-48 mx-auto mt-3 rounded-xl" alt="Main image preview"><button type="button" id="removeImage" class="ad-btn mt-3">Remove image</button></div>
+                                <div id="imageZone" class="border-2 border-dashed rounded-xl p-5 text-center relative overflow-hidden"><label for="mainImage" class="relative block cursor-pointer py-6 rounded-xl bg-stone-50 overflow-hidden"><strong class="block text-amber-800">Upload main image</strong><span class="text-xs text-stone-500">Browse or drag and drop · up to 3 MB</span><input type="file" name="main_image" id="mainImage" accept="image/png,image/jpeg,image/webp" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" tabindex="-1"></label><img id="imagePreview" hidden class="max-h-48 mx-auto mt-3 rounded-xl" alt="Main image preview"><button type="button" id="removeImage" class="ad-btn mt-3">Remove image</button></div>
                             </div>
                         </div>
                     </section>

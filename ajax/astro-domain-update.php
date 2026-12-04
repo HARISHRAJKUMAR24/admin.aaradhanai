@@ -86,7 +86,34 @@ function encodeJson($value)
     );
 }
 
+// Delete only a managed Astro Domain image and its empty upload folder.
+function deleteAstroDomainImage(?string $path): void
+{
+    if (!$path || !preg_match('~^uploads/astro-domains/[0-9]{2}-[0-9]{2}-[0-9]{4}/[a-f0-9]{32}/main\.(jpg|png|webp)$~D', $path)) {
+        return;
+    }
+
+    $root = realpath(dirname(__DIR__) . '/uploads/astro-domains');
+    $absolute = dirname(__DIR__) . '/' . $path;
+    $folder = realpath(dirname($absolute));
+    if ($root === false || $folder === false ||
+        !str_starts_with($folder, $root . DIRECTORY_SEPARATOR) ||
+        is_link(dirname($absolute)) || is_link(dirname(dirname($absolute))) ||
+        is_link($absolute)) {
+        return;
+    }
+
+    if (is_file($absolute) && !@unlink($absolute)) {
+        error_log('Astro Domain image cleanup failed.');
+        return;
+    }
+
+    // Never recursively delete unrelated files or shared date folders.
+    @rmdir($folder);
+}
+
 $uploadedFile = null;
+$newImagePath = null;
 
 try {
 
@@ -426,6 +453,7 @@ try {
         }
 
         $mainImage = $folder . '/main.' . $extension;
+        $newImagePath = $mainImage;
 
         $uploadedFile = dirname(__DIR__)
             . '/'
@@ -490,6 +518,12 @@ try {
     $db->commit();
 
     $uploadedFile = null;
+    $newImagePath = null;
+
+    // Remove the previous image only after the new database state is saved.
+    if ($existingDomain['main_image'] !== $mainImage) {
+        deleteAstroDomainImage($existingDomain['main_image']);
+    }
 
     respond(200, 'Astro Domain updated successfully.', [
         'id' => $id
@@ -500,9 +534,8 @@ try {
         $db->rollBack();
     }
 
-    if ($uploadedFile) {
-        @unlink($uploadedFile);
-        @rmdir(dirname($uploadedFile));
+    if ($newImagePath !== null) {
+        deleteAstroDomainImage($newImagePath);
     }
 
     if (
