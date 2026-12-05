@@ -4,13 +4,43 @@ requireAdminLogin();
 $admin = getAuthenticatedAdmin();
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
+$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+if (!$id || $id < 1) {
+    http_response_code(400);
+    exit('Invalid domain ID. Use astro-domain-edit.php?id=1');
+}
+$stmt = $db->prepare('SELECT id,name,slug,short_description,description,main_image,additional_images,mrp,actual_price,is_free,languages,form_config,design_config,ai_config,topics_config,system_prompt,status,publish_status, (ai_api_key_encrypted IS NOT NULL AND ai_api_key_encrypted <> \'\') AS has_key FROM astro_domains WHERE id = ?');
+$stmt->execute([$id]);
+$row = $stmt->fetch(PDO::FETCH_ASSOC);
+if (!$row) {
+    http_response_code(404);
+    exit('Astro Domain not found.');
+}
+try {
+    $initial = ['general' => array_intersect_key($row, array_flip(['name', 'slug', 'short_description', 'description', 'mrp', 'actual_price', 'status', 'publish_status'])), 'system_prompt' => $row['system_prompt']];
+    foreach (['languages', 'form_config', 'design_config', 'ai_config', 'topics_config'] as $k) $initial[$k] = json_decode($row[$k], true, 512, JSON_THROW_ON_ERROR);
+    $initial['general']['languages'] = $initial['languages'];
+    $initial['general']['is_free'] = (int)$row['is_free'];
+    $initial['additional'] = [];
+    $savedExtras = json_decode($row['additional_images'] ?: '[]', true, 512, JSON_THROW_ON_ERROR);
+    foreach ((is_array($savedExtras) ? $savedExtras : []) as $extraPath) {
+        if (is_string($extraPath) && preg_match('~^uploads/astro-domains/[0-9-]+/[a-f0-9]+/extra-[a-z0-9]+\.(png|jpg|jpeg|webp)$~D', $extraPath)) {
+            $initial['additional'][] = ['path' => $extraPath, 'url' => rtrim(ADMIN_URL, '/') . '/' . $extraPath];
+        }
+    }
+    $initial['image'] = preg_match('~^uploads/astro-domains/[0-9-]+/[a-f0-9]+/main\.(png|jpg|jpeg|webp)$~D', $row['main_image'] ?? '') ? rtrim(ADMIN_URL, '/') . '/' . $row['main_image'] : '';
+    $initialJson = json_encode($initial, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
+} catch (Throwable $e) {
+    http_response_code(500);
+    exit('Saved domain configuration is invalid.');
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <?php include __DIR__ . '/includes/header.php'; ?>
-    <title><?= getPageTitle('Astro Domain') ?></title>
+    <title><?= getPageTitle('Edit Astro Domain') ?></title>
     <style>
         html,
         body {
@@ -148,13 +178,13 @@ $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
         <?php include __DIR__ . '/includes/topbar.php'; ?>
         <main class="flex-1 overflow-y-auto p-4 sm:p-7">
             <div class="max-w-[1500px] mx-auto space-y-5 pb-10">
-                <h1 class="text-2xl font-bold text-stone-900">Astro Domain</h1>
+                <h1 class="text-2xl font-bold text-stone-900">Edit Astro Domain</h1>
                 <div class="flex flex-wrap gap-1 bg-white border border-stone-200 rounded-2xl p-2" id="adTabs">
                     <?php foreach (['general' => 'General', 'form' => 'Form Builder', 'ai' => 'AI Configuration', 'topics' => 'Topics', 'prompt' => 'System Prompt'] as $key => $label): ?>
                         <button type="button" class="ad-tab px-4 py-2.5 rounded-xl text-xs font-bold <?= $key === 'general' ? 'active' : '' ?>" data-tab="<?= $key ?>"><?= $label ?></button><?php endforeach; ?>
                 </div>
-                <form id="astroForm" enctype="multipart/form-data" class="space-y-5" novalidate data-endpoint="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/ajax/astro-domain-save.php', ENT_QUOTES) ?>">
-                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['astro_csrf'], ENT_QUOTES) ?>">
+                <form id="astroForm" enctype="multipart/form-data" class="space-y-5" novalidate data-endpoint="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/ajax/update-astro-domain.php', ENT_QUOTES) ?>">
+                    <input type="hidden" name="id" value="<?= (int)$id ?>"><input type="hidden" name="remove_image" value="0"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['astro_csrf'], ENT_QUOTES) ?>">
                     <section class="ad-panel ad-card" data-panel="general">
                         <h2 class="font-bold mb-5">General Information</h2>
                         <div class="grid md:grid-cols-2 gap-5">
@@ -174,8 +204,26 @@ $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
                                     <option value="draft">Draft</option>
                                     <option value="published">Published</option>
                                 </select></label>
+                            <div class="md:col-span-2 rounded-xl border border-stone-200 bg-stone-50 p-4">
+                                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                    <span class="text-sm font-bold text-stone-800">Pricing</span>
+                                    <label class="flex items-center gap-2 text-sm font-semibold text-stone-700 cursor-pointer"><input type="checkbox" id="isFree" name="is_free" value="1" class="w-4 h-4 accent-amber-700"> This domain is Free</label>
+                                </div>
+                                <div class="grid sm:grid-cols-2 gap-4">
+                                    <label><span class="ad-label">MRP (₹) <span class="font-normal text-stone-500">- optional</span></span><input class="ad-input" type="number" name="mrp" id="mrp" min="0" max="99999999.99" step="0.01" inputmode="decimal" placeholder="e.g. 999"></label>
+                                    <label><span class="ad-label">Actual Price (₹) *</span><input class="ad-input" type="number" name="actual_price" id="actualPrice" min="0" max="99999999.99" step="0.01" inputmode="decimal" placeholder="Selling price, 0 for free"></label>
+                                </div>
+                                <p id="priceHint" class="text-xs text-stone-500 mt-3">Actual price is required. Type 0 or tick "Free" for a free domain. MRP is optional and is shown as the struck-through price.</p>
+                            </div>
                             <div class="md:col-span-2"><span class="ad-label">Main Image (PNG, JPEG, WEBP; 3 MB)</span>
                                 <div id="imageZone" class="border-2 border-dashed rounded-xl p-5 text-center relative overflow-hidden"><label for="mainImage" class="relative block cursor-pointer py-6 rounded-xl bg-stone-50 overflow-hidden"><strong class="block text-amber-800">Upload main image</strong><span class="text-xs text-stone-500">Browse or drag and drop · up to 3 MB</span><input type="file" name="main_image" id="mainImage" accept="image/png,image/jpeg,image/webp" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" tabindex="-1"></label><img id="imagePreview" hidden class="max-h-48 mx-auto mt-3 rounded-xl" alt="Main image preview"><button type="button" id="removeImage" class="ad-btn mt-3">Remove image</button></div>
+                            </div>
+                            <div class="md:col-span-2"><span class="ad-label">Additional Images (PNG, JPEG, WEBP; up to 5 images, 3 MB each)</span>
+                                <div id="extraZone" class="border-2 border-dashed rounded-xl p-5 text-center relative overflow-hidden">
+                                    <label class="relative block cursor-pointer py-6 rounded-xl bg-stone-50 overflow-hidden"><strong class="block text-amber-800">Upload additional images</strong><span class="text-xs text-stone-500">Select multiple · browse or drag and drop</span><input type="file" id="extraImages" accept="image/png,image/jpeg,image/webp" multiple class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" tabindex="-1"></label>
+                                    <p id="extraCount" class="text-xs text-stone-500 mt-3">0 / 5 images</p>
+                                    <div id="extraPreview" class="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-3"></div>
+                                </div>
                             </div>
                         </div>
                     </section>
@@ -206,9 +254,9 @@ $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
 
                     <section class="ad-panel ad-card" data-panel="ai" hidden>
                         <h2 class="font-bold mb-4">AI Configuration</h2>
-                        <p class="text-sm text-stone-500 mb-4">Enter your own provider name, API base URL, model ID and API key.</p>
+                        <p class="text-sm text-stone-500 mb-4">Enter your provider name, API Base URL, model ID and API key. Saved values are preserved; no provider defaults are applied.</p>
                         <div id="aiControls" class="grid md:grid-cols-2 gap-4"></div><label class="block mt-4"><span class="ad-label">API Key</span><input class="ad-input" type="password" name="ai_api_key" autocomplete="new-password" maxlength="4096"></label>
-                        <p class="text-xs text-stone-500 mt-3">Credentials are encrypted on the server. Use a native Gemini or Claude URL, or an OpenAI-compatible base URL. Model IDs are entered manually.</p>
+                        <p class="text-xs text-stone-500 mt-3"><?= $row['has_key'] ? 'API key saved. Leave blank to keep it. Enter a new key when switching API services.' : 'No API key saved. Enter a key to enable AI testing.' ?></p>
                     </section>
                     <section class="ad-panel ad-card" data-panel="prompt" hidden>
                         <h2 class="font-bold mb-4">AI System Prompt</h2>
@@ -223,7 +271,7 @@ $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
                     </section>
 
 
-                    <div class="ad-card flex flex-wrap items-center gap-3"><button type="button" id="exportConfig" class="ad-btn">Export JSON</button><label class="ad-btn">Import JSON<input type="file" id="importConfig" accept="application/json,.json" hidden></label><span id="saveStatus" role="status" class="text-xs text-stone-600"></span><button type="submit" id="saveBtn" class="ml-auto bg-amber-700 hover:bg-amber-800 text-white rounded-xl px-6 py-3 text-sm font-bold disabled:opacity-50">Save Astro Domain</button></div>
+                    <div class="ad-card flex flex-wrap items-center gap-3"><a class="ad-btn" href="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/astro-domain-test.php?id=' . $id, ENT_QUOTES) ?>">Test Saved Domain</a><button type="button" id="exportConfig" class="ad-btn">Export JSON</button><label class="ad-btn">Import JSON<input type="file" id="importConfig" accept="application/json,.json" hidden></label><span id="saveStatus" role="status" class="text-xs text-stone-600"></span><button type="submit" id="saveBtn" class="ml-auto bg-amber-700 hover:bg-amber-800 text-white rounded-xl px-6 py-3 text-sm font-bold disabled:opacity-50">Update Astro Domain</button></div>
                 </form>
             </div>
         </main>
@@ -232,7 +280,10 @@ $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
         <h3 id="dialogTitle" class="font-bold text-lg"></h3>
         <p id="dialogMessage" class="text-sm mt-3 whitespace-pre-wrap"></p><button type="button" id="dialogClose" class="ad-btn mt-5 w-full">Done</button>
     </dialog>
-    <script src="<?= ADMIN_URL ?>/javascripts/astro-domain.js?v=<?= filemtime(__DIR__ . '/javascripts/astro-domain.js') ?>"></script>
+    <script type="application/json" id="initialDomain">
+        <?= $initialJson ?>
+    </script>
+    <script src="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/javascripts/edit-astro-domain.js', ENT_QUOTES) ?>" defer></script>
 </body>
 
 </html>

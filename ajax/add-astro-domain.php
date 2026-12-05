@@ -86,51 +86,47 @@ function encodeJson($value)
     );
 }
 
-// Delete only a managed Astro Domain image and its empty upload folder.
-function deleteAstroDomainImage(?string $path): void
+$savedFiles = [];
+$absoluteFolder = null;
+
+function imageExtension(array $file)
 {
-    if (!$path || !preg_match('~^uploads/astro-domains/[0-9]{2}-[0-9]{2}-[0-9]{4}/[a-f0-9]{32}/main\.(jpg|png|webp)$~D', $path)) {
-        return;
-    }
-
-    $root = realpath(dirname(__DIR__) . '/uploads/astro-domains');
-    $absolute = dirname(__DIR__) . '/' . $path;
-    $folder = realpath(dirname($absolute));
-    if ($root === false || $folder === false ||
-        !str_starts_with($folder, $root . DIRECTORY_SEPARATOR) ||
-        is_link(dirname($absolute)) || is_link(dirname(dirname($absolute))) ||
-        is_link($absolute)) {
-        return;
-    }
-
-    if (is_file($absolute) && !@unlink($absolute)) {
-        error_log('Astro Domain image cleanup failed.');
-        return;
-    }
-
-    // Never recursively delete unrelated files or shared date folders.
-    @rmdir($folder);
-}
-
-$uploadedFile = null;
-$newImagePath = null;
-
-try {
-
-    // ======================================
-    // DOMAIN ID
-    // ======================================
-
-    $id = filter_var(
-        postText('id'),
-        FILTER_VALIDATE_INT
-    );
-
-    if (!$id || $id < 1) {
+    if (
+        ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK ||
+        $file['size'] > 3 * 1024 * 1024 ||
+        !is_uploaded_file($file['tmp_name'])
+    ) {
         throw new InvalidArgumentException(
-            'Invalid Astro Domain ID.'
+            'Invalid image. Maximum size is 3 MB.'
         );
     }
+
+    $mime = (new finfo(FILEINFO_MIME_TYPE))
+        ->file($file['tmp_name']);
+
+    $allowed = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp'
+    ];
+
+    $extension = $allowed[$mime] ?? null;
+    $size = @getimagesize($file['tmp_name']);
+
+    if (
+        !$extension ||
+        !$size ||
+        $size[0] * $size[1] > 20000000
+    ) {
+        throw new InvalidArgumentException(
+            'Choose a valid JPG, PNG or WEBP image.'
+        );
+    }
+
+    return $extension;
+}
+
+try {
 
     // ======================================
     // GENERAL CONFIGURATION
@@ -175,6 +171,59 @@ try {
     }
 
     // ======================================
+    // PRICING
+    // ======================================
+
+    $isFree = postText('is_free', '0') === '1';
+    $mrpRaw = postText('mrp');
+    $actualRaw = postText('actual_price');
+    $pricePattern = '/^\d{1,8}(\.\d{1,2})?$/D';
+
+    $mrp = null;
+    $actualPrice = '0.00';
+
+    if (!$isFree) {
+
+        if ($actualRaw === '') {
+            throw new InvalidArgumentException(
+                'Actual price is required. Enter 0 or mark the domain as free.'
+            );
+        }
+
+        if (!preg_match($pricePattern, $actualRaw)) {
+            throw new InvalidArgumentException(
+                'Enter a valid actual price.'
+            );
+        }
+
+        $actualPrice = number_format((float)$actualRaw, 2, '.', '');
+
+        if ((float)$actualPrice === 0.0) {
+            $isFree = true;
+        }
+    }
+
+    if ($isFree) {
+        $actualPrice = '0.00';
+        $mrp = null;
+    } elseif ($mrpRaw !== '') {
+
+        if (!preg_match($pricePattern, $mrpRaw)) {
+            throw new InvalidArgumentException(
+                'Enter a valid MRP.'
+            );
+        }
+
+        if ((float)$mrpRaw < (float)$actualPrice) {
+            throw new InvalidArgumentException(
+                'MRP cannot be less than the actual price.'
+            );
+        }
+
+        $mrp = number_format((float)$mrpRaw, 2, '.', '');
+    }
+
+    // ======================================
     // DOMAIN CONFIGURATION
     // ======================================
 
@@ -214,7 +263,6 @@ try {
     // ======================================
 
     foreach ($languages as $language) {
-
         if (
             !is_string($language) ||
             !preg_match('/^[a-z]{2,3}$/D', $language)
@@ -285,7 +333,6 @@ try {
     // ======================================
 
     foreach (['provider', 'base_url', 'model'] as $key) {
-
         if (!is_string($aiConfig[$key] ?? null)) {
             throw new InvalidArgumentException(
                 'Invalid AI configuration.'
@@ -318,61 +365,13 @@ try {
         }
     }
 
-    $aiConfig = [
-        'provider' => $provider,
-        'base_url' => $baseUrl,
-        'model' => $model
-    ];
-
-    // ======================================
-    // LOAD EXISTING DOMAIN
-    // ======================================
-
-    $db->beginTransaction();
-
-    $stmt = $db->prepare("
-        SELECT
-            `id`,
-            `main_image`,
-            `ai_api_key_encrypted`
-        FROM `astro_domains`
-        WHERE `id` = :id
-        LIMIT 1
-        FOR UPDATE
-    ");
-
-    $stmt->execute([
-        'id' => $id
-    ]);
-
-    $existingDomain = $stmt->fetch(PDO::FETCH_ASSOC);
-
-    if (!$existingDomain) {
-
-        $db->rollBack();
-
-        respond(404, 'Astro Domain not found.');
-    }
-
-    // ======================================
-    // RETAIN OR REPLACE API KEY
-    // ======================================
-
-    $encryptedApiKey =
-        $existingDomain['ai_api_key_encrypted'];
-
-    if ($apiKey !== '') {
-
-        $encryptedApiKey = encryptApiKey($apiKey);
-    }
-
     if (
         $publishStatus === 'published' &&
         (
             $provider === '' ||
             $baseUrl === '' ||
             $model === '' ||
-            empty($encryptedApiKey)
+            $apiKey === ''
         )
     ) {
         throw new InvalidArgumentException(
@@ -380,59 +379,74 @@ try {
         );
     }
 
-    // ======================================
-    // RETAIN OR REMOVE EXISTING IMAGE
-    // ======================================
-
-    $mainImage = $existingDomain['main_image'];
-
-    if (postText('remove_image') === '1') {
-        $mainImage = null;
-    }
+    $aiConfig = [
+        'provider' => $provider,
+        'base_url' => $baseUrl,
+        'model' => $model
+    ];
 
     // ======================================
-    // NEW IMAGE UPLOAD
+    // COMMON API KEY ENCRYPTION
     // ======================================
 
-    $file = $_FILES['main_image'] ?? null;
+    $encryptedApiKey = $apiKey !== ''
+        ? encryptApiKey($apiKey)
+        : null;
+
+    // ======================================
+    // MAIN IMAGE + ADDITIONAL IMAGES
+    // ======================================
+
+    $mainImage = null;
+    $additionalImages = [];
+
+    $mainFile = $_FILES['main_image'] ?? null;
 
     if (
-        $file &&
-        $file['error'] !== UPLOAD_ERR_NO_FILE
+        $mainFile &&
+        $mainFile['error'] !== UPLOAD_ERR_NO_FILE
     ) {
+        $mainExtension = imageExtension($mainFile);
+    } else {
+        $mainFile = null;
+    }
 
-        if (
-            $file['error'] !== UPLOAD_ERR_OK ||
-            $file['size'] > 3 * 1024 * 1024 ||
-            !is_uploaded_file($file['tmp_name'])
-        ) {
-            throw new InvalidArgumentException(
-                'Invalid image. Maximum size is 3 MB.'
-            );
+    // Normalize the additional_images[] upload array.
+
+    $extraFiles = [];
+    $extraInput = $_FILES['additional_images'] ?? null;
+
+    if ($extraInput && is_array($extraInput['name'] ?? null)) {
+
+        foreach ($extraInput['name'] as $i => $unused) {
+
+            if (($extraInput['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                continue;
+            }
+
+            $extraFiles[] = [
+                'tmp_name' => $extraInput['tmp_name'][$i] ?? '',
+                'size' => (int)($extraInput['size'][$i] ?? 0),
+                'error' => (int)($extraInput['error'][$i] ?? UPLOAD_ERR_NO_FILE)
+            ];
         }
+    }
 
-        $mime = (new finfo(FILEINFO_MIME_TYPE))
-            ->file($file['tmp_name']);
+    if (count($extraFiles) > 5) {
+        throw new InvalidArgumentException(
+            'You can upload a maximum of 5 additional images.'
+        );
+    }
 
-        $allowed = [
-            'image/jpeg' => 'jpg',
-            'image/png' => 'png',
-            'image/webp' => 'webp'
-        ];
+    // Validate everything before moving any file.
 
-        $extension = $allowed[$mime] ?? null;
+    $extraExtensions = [];
 
-        $size = @getimagesize($file['tmp_name']);
+    foreach ($extraFiles as $i => $extraFile) {
+        $extraExtensions[$i] = imageExtension($extraFile);
+    }
 
-        if (
-            !$extension ||
-            !$size ||
-            $size[0] * $size[1] > 20000000
-        ) {
-            throw new InvalidArgumentException(
-                'Choose a valid JPG, PNG or WEBP image.'
-            );
-        }
+    if ($mainFile || $extraFiles) {
 
         $folder = 'uploads/astro-domains/'
             . date('d-m-Y')
@@ -452,48 +466,78 @@ try {
             );
         }
 
-        $mainImage = $folder . '/main.' . $extension;
-        $newImagePath = $mainImage;
+        if ($mainFile) {
 
-        $uploadedFile = dirname(__DIR__)
-            . '/'
-            . $mainImage;
+            $mainImage = $folder . '/main.' . $mainExtension;
+            $target = dirname(__DIR__) . '/' . $mainImage;
 
-        if (
-            !move_uploaded_file(
-                $file['tmp_name'],
-                $uploadedFile
-            )
-        ) {
-            throw new RuntimeException(
-                'Image upload failed.'
-            );
+            if (!move_uploaded_file($mainFile['tmp_name'], $target)) {
+                throw new RuntimeException('Image upload failed.');
+            }
+
+            $savedFiles[] = $target;
+        }
+
+        foreach ($extraFiles as $i => $extraFile) {
+
+            $relative = $folder . '/extra-' . ($i + 1) . '.' . $extraExtensions[$i];
+            $target = dirname(__DIR__) . '/' . $relative;
+
+            if (!move_uploaded_file($extraFile['tmp_name'], $target)) {
+                throw new RuntimeException('Image upload failed.');
+            }
+
+            $savedFiles[] = $target;
+            $additionalImages[] = $relative;
         }
     }
 
     // ======================================
-    // UPDATE ASTRO DOMAIN
+    // INSERT ASTRO DOMAIN
     // ======================================
 
     $stmt = $db->prepare("
-        UPDATE `astro_domains`
-        SET
-            `name` = :name,
-            `slug` = :slug,
-            `short_description` = :short_description,
-            `description` = :description,
-            `main_image` = :main_image,
-            `languages` = :languages,
-            `form_config` = :form_config,
-            `design_config` = :design_config,
-            `ai_config` = :ai_config,
-            `ai_api_key_encrypted` = :ai_api_key_encrypted,
-            `topics_config` = :topics_config,
-            `system_prompt` = :system_prompt,
-            `status` = :status,
-            `publish_status` = :publish_status,
-            `updated_by` = :updated_by
-        WHERE `id` = :id
+        INSERT INTO `astro_domains` (
+            `name`,
+            `slug`,
+            `short_description`,
+            `description`,
+            `mrp`,
+            `actual_price`,
+            `is_free`,
+            `main_image`,
+            `additional_images`,
+            `languages`,
+            `form_config`,
+            `design_config`,
+            `ai_config`,
+            `ai_api_key_encrypted`,
+            `topics_config`,
+            `system_prompt`,
+            `status`,
+            `publish_status`,
+            `created_by`
+        ) VALUES (
+            :name,
+            :slug,
+            :short_description,
+            :description,
+            :mrp,
+            :actual_price,
+            :is_free,
+            :main_image,
+            :additional_images,
+            :languages,
+            :form_config,
+            :design_config,
+            :ai_config,
+            :ai_api_key_encrypted,
+            :topics_config,
+            :system_prompt,
+            :status,
+            :publish_status,
+            :created_by
+        )
     ");
 
     $stmt->execute([
@@ -501,7 +545,11 @@ try {
         'slug' => $slug,
         'short_description' => $shortDescription,
         'description' => $description,
+        'mrp' => $mrp,
+        'actual_price' => $actualPrice,
+        'is_free' => $isFree ? 1 : 0,
         'main_image' => $mainImage,
+        'additional_images' => encodeJson($additionalImages),
         'languages' => encodeJson($languages),
         'form_config' => encodeJson($formConfig),
         'design_config' => encodeJson($designConfig),
@@ -511,31 +559,24 @@ try {
         'system_prompt' => $systemPrompt,
         'status' => (int)$status,
         'publish_status' => $publishStatus,
-        'updated_by' => (int)$admin['id'],
-        'id' => $id
+        'created_by' => (int)$admin['id']
     ]);
 
-    $db->commit();
+    $id = $db->lastInsertId();
 
-    $uploadedFile = null;
-    $newImagePath = null;
+    $savedFiles = [];
 
-    // Remove the previous image only after the new database state is saved.
-    if ($existingDomain['main_image'] !== $mainImage) {
-        deleteAstroDomainImage($existingDomain['main_image']);
-    }
-
-    respond(200, 'Astro Domain updated successfully.', [
+    respond(201, 'Astro Domain created successfully.', [
         'id' => $id
     ]);
 } catch (Throwable $e) {
 
-    if ($db->inTransaction()) {
-        $db->rollBack();
+    foreach ($savedFiles as $savedFile) {
+        @unlink($savedFile);
     }
 
-    if ($newImagePath !== null) {
-        deleteAstroDomainImage($newImagePath);
+    if ($absoluteFolder) {
+        @rmdir($absoluteFolder);
     }
 
     if (
@@ -553,10 +594,10 @@ try {
         respond(422, 'Invalid configuration JSON.');
     }
 
-    error_log('Astro Domain update failed: ' . get_class($e));
+    error_log('Astro Domain save failed: ' . get_class($e));
 
     respond(
         500,
-        'Unable to update domain. Check server and encryption configuration.'
+        'Unable to save domain. Check server and encryption configuration.'
     );
 }

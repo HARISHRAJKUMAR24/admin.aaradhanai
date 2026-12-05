@@ -84,6 +84,8 @@
         'slug',
         'short_description',
         'description',
+        'mrp',
+        'actual_price',
         'status',
         'publish_status'
     ];
@@ -532,6 +534,241 @@
                 event.dataTransfer.files;
 
             image();
+        }
+    };
+
+    // ==========================================
+    // PRICING
+    // ==========================================
+
+    function syncPricing() {
+        const free = $('isFree').checked;
+        const mrp = form.elements.mrp;
+        const actual = form.elements.actual_price;
+
+        if (free) {
+            actual.value = '0';
+            mrp.value = '';
+        }
+
+        actual.disabled = free;
+        mrp.disabled = free;
+
+        const hint = $('priceHint');
+        const a = Number(actual.value);
+        const m = Number(mrp.value);
+
+        if (free) {
+            hint.textContent = 'This domain is free. MRP and price are not used.';
+        } else if (mrp.value !== '' && actual.value !== '' && m > a && a > 0) {
+            const off = Math.round((1 - a / m) * 100);
+            hint.textContent = 'Customers see ₹' + a + ' instead of ₹' + m + ' (' + off + '% off).';
+        } else {
+            hint.textContent = 'Actual price is required. Type 0 or tick "Free" for a free domain. MRP is optional and is shown as the struck-through price.';
+        }
+    }
+
+    function readPricing() {
+        if ($('isFree').checked) {
+            return { free: true, mrp: '', actual: '0.00' };
+        }
+
+        const actualRaw = form.elements.actual_price.value.trim();
+        const mrpRaw = form.elements.mrp.value.trim();
+        const pattern = /^\d{1,8}(\.\d{1,2})?$/;
+
+        if (actualRaw === '') {
+            throw new Error('Enter the actual price. Type 0 or tick Free for a free domain.');
+        }
+
+        if (!pattern.test(actualRaw)) {
+            throw new Error('Enter a valid actual price (maximum 2 decimals).');
+        }
+
+        const actual = Number(actualRaw);
+
+        if (actual === 0) {
+            return { free: true, mrp: '', actual: '0.00' };
+        }
+
+        if (mrpRaw !== '') {
+            if (!pattern.test(mrpRaw)) {
+                throw new Error('Enter a valid MRP (maximum 2 decimals).');
+            }
+
+            if (Number(mrpRaw) < actual) {
+                throw new Error('MRP cannot be less than the actual price.');
+            }
+        }
+
+        return {
+            free: false,
+            mrp: mrpRaw === '' ? '' : Number(mrpRaw).toFixed(2),
+            actual: actual.toFixed(2)
+        };
+    }
+
+    $('isFree').addEventListener('change', syncPricing);
+    form.elements.mrp.addEventListener('input', syncPricing);
+    form.elements.actual_price.addEventListener('input', syncPricing);
+
+    // Typing 0 (after leaving the field) switches the domain to Free.
+    form.elements.actual_price.addEventListener('change', () => {
+        const value = form.elements.actual_price.value.trim();
+
+        if (value !== '' && Number(value) === 0) {
+            $('isFree').checked = true;
+        }
+
+        syncPricing();
+    });
+
+    // ==========================================
+    // ADDITIONAL IMAGES
+    // existingExtras = already saved (can be removed)
+    // newExtras      = newly selected files
+    // ==========================================
+
+    const MAX_EXTRA = 5;
+    let existingExtras = [];
+    let newExtras = [];
+    let extraURLs = [];
+
+    function extraCard(src, alt, isNew, onRemove) {
+        const card = el('div', 'relative');
+        const img = el('img', 'w-full h-24 object-cover rounded-lg border border-stone-200');
+
+        img.src = src;
+        img.alt = alt;
+
+        const remove = el(
+            'button',
+            'absolute top-1 right-1 w-6 h-6 rounded-full bg-white/95 border border-stone-300 text-xs font-bold leading-none',
+            '×'
+        );
+
+        remove.type = 'button';
+        remove.setAttribute('aria-label', 'Remove ' + alt);
+        remove.onclick = onRemove;
+
+        card.append(img, remove);
+
+        if (isNew) {
+            card.append(
+                el(
+                    'span',
+                    'absolute bottom-1 left-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-700 text-white',
+                    'New'
+                )
+            );
+        }
+
+        return card;
+    }
+
+    function renderExtra() {
+        const root = $('extraPreview');
+
+        if (!root) return;
+
+        extraURLs.forEach(url => URL.revokeObjectURL(url));
+        extraURLs = [];
+
+        root.replaceChildren();
+
+        existingExtras.forEach((item, index) => {
+            root.append(
+                extraCard(
+                    item.url,
+                    'saved image ' + (index + 1),
+                    false,
+                    () => {
+                        existingExtras.splice(index, 1);
+                        renderExtra();
+                        touch();
+                    }
+                )
+            );
+        });
+
+        newExtras.forEach((file, index) => {
+            const url = URL.createObjectURL(file);
+            extraURLs.push(url);
+
+            root.append(
+                extraCard(
+                    url,
+                    'new image ' + (index + 1),
+                    true,
+                    () => {
+                        newExtras.splice(index, 1);
+                        renderExtra();
+                        touch();
+                    }
+                )
+            );
+        });
+
+        $('extraCount').textContent =
+            (existingExtras.length + newExtras.length) +
+            ' / ' + MAX_EXTRA + ' images';
+    }
+
+    function addExtra(list) {
+        const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+        const problems = [];
+
+        Array.from(list).forEach(file => {
+            if (!allowed.includes(file.type)) {
+                problems.push(file.name + ': only PNG, JPG or WEBP.');
+                return;
+            }
+
+            if (file.size > 3 * 1024 * 1024) {
+                problems.push(file.name + ': larger than 3 MB.');
+                return;
+            }
+
+            if (newExtras.some(item =>
+                item.name === file.name &&
+                item.size === file.size &&
+                item.lastModified === file.lastModified
+            )) {
+                return;
+            }
+
+            if (existingExtras.length + newExtras.length >= MAX_EXTRA) {
+                problems.push(file.name + ': maximum ' + MAX_EXTRA + ' images allowed.');
+                return;
+            }
+
+            newExtras.push(file);
+        });
+
+        renderExtra();
+        touch();
+
+        if (problems.length) {
+            dialog('Additional Images', problems.join('\n'));
+        }
+    }
+
+    $('extraImages').addEventListener('focus', resetPageScroll);
+
+    $('extraImages').onchange = () => {
+        addExtra($('extraImages').files);
+        $('extraImages').value = '';
+        resetPageScroll();
+        requestAnimationFrame(resetPageScroll);
+    };
+
+    $('extraZone').ondragover = event => event.preventDefault();
+
+    $('extraZone').ondrop = event => {
+        event.preventDefault();
+
+        if (event.dataTransfer.files.length) {
+            addExtra(event.dataTransfer.files);
         }
     };
 
@@ -2134,6 +2371,7 @@
         });
 
         general.languages = languages();
+        general.is_free = $('isFree').checked ? 1 : 0;
 
         return general;
     }
@@ -2412,6 +2650,12 @@
                 }
             });
 
+            if (general.is_free !== undefined) {
+                $('isFree').checked = Boolean(Number(general.is_free));
+            }
+
+            syncPricing();
+
             const importedLanguages =
                 data.languages ??
                 general.languages;
@@ -2536,6 +2780,15 @@
             keys.add(field.key);
         });
 
+        let price;
+
+        try {
+            price = readPricing();
+        } catch (error) {
+            tab('general');
+            throw error;
+        }
+
         const aiConfig = normalizeAI(
             cfg.ai_config
         );
@@ -2618,7 +2871,8 @@
 
         return {
             aiConfig,
-            cleanTopics
+            cleanTopics,
+            price
         };
     }
 
@@ -2735,6 +2989,25 @@
                 'ai_api_key',
                 form.elements.ai_api_key.value.trim()
             );
+
+            // Pricing (disabled inputs are not sent by FormData).
+
+            formData.set('is_free', validated.price.free ? '1' : '0');
+            formData.set('mrp', validated.price.mrp);
+            formData.set('actual_price', validated.price.actual);
+
+            // Additional images: saved ones to keep + new files.
+
+            formData.set(
+                'keep_additional',
+                JSON.stringify(existingExtras.map(item => item.path))
+            );
+
+            formData.delete('additional_images[]');
+
+            newExtras.forEach(file => {
+                formData.append('additional_images[]', file, file.name);
+            });
 
             const response = await fetch(
                 form.dataset.endpoint,
@@ -2875,6 +3148,10 @@
             }
         });
 
+        $('isFree').checked = Boolean(Number(general.is_free));
+
+        syncPricing();
+
         const savedLanguages =
             initial.languages ??
             general.languages ??
@@ -2903,6 +3180,20 @@
         form.elements.remove_image.value = '0';
 
         showExistingImage();
+
+        // Existing additional images.
+
+        existingExtras = Array.isArray(initial.additional)
+            ? initial.additional.filter(item =>
+                item &&
+                typeof item.path === 'string' &&
+                typeof item.url === 'string'
+            )
+            : [];
+
+        newExtras = [];
+
+        renderExtra();
 
         // Never expose existing encrypted API key.
 

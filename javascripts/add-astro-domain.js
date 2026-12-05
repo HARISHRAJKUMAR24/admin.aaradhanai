@@ -4,6 +4,20 @@
     const $ = id => document.getElementById(id);
     const form = $('astroForm');
 
+    // Ajax endpoint is defined here (not in the page markup).
+    // Resolved from this script's own URL: <admin>/javascripts/ -> <admin>/ajax/
+    const SAVE_ENDPOINT = (() => {
+        const src = document.currentScript?.src;
+
+        try {
+            return src
+                ? new URL('../ajax/add-astro-domain.php', src).href
+                : 'ajax/add-astro-domain.php';
+        } catch {
+            return 'ajax/add-astro-domain.php';
+        }
+    })();
+
     if (!form) return;
 
     const types = {
@@ -1665,6 +1679,201 @@
         };
     }
 
+    // Pricing
+
+    function syncPricing() {
+        const free = $('isFree').checked;
+        const mrp = form.elements.mrp;
+        const actual = form.elements.actual_price;
+
+        if (free) {
+            actual.value = '0';
+            mrp.value = '';
+        }
+
+        actual.disabled = free;
+        mrp.disabled = free;
+
+        const hint = $('priceHint');
+        const a = Number(actual.value);
+        const m = Number(mrp.value);
+
+        if (free) {
+            hint.textContent = 'This domain is free. MRP and price are not used.';
+        } else if (mrp.value !== '' && actual.value !== '' && m > a && a > 0) {
+            const off = Math.round((1 - a / m) * 100);
+            hint.textContent = 'Customers see ₹' + a + ' instead of ₹' + m + ' (' + off + '% off).';
+        } else {
+            hint.textContent = 'Actual price is required. Type 0 or tick "Free" for a free domain. MRP is optional and is shown as the struck-through price.';
+        }
+    }
+
+    function readPricing() {
+        if ($('isFree').checked) {
+            return { free: true, mrp: '', actual: '0.00' };
+        }
+
+        const actualRaw = form.elements.actual_price.value.trim();
+        const mrpRaw = form.elements.mrp.value.trim();
+        const pattern = /^\d{1,8}(\.\d{1,2})?$/;
+
+        if (actualRaw === '') {
+            throw Error('Enter the actual price. Type 0 or tick Free for a free domain.');
+        }
+
+        if (!pattern.test(actualRaw)) {
+            throw Error('Enter a valid actual price (maximum 2 decimals).');
+        }
+
+        const actual = Number(actualRaw);
+
+        if (actual === 0) {
+            return { free: true, mrp: '', actual: '0.00' };
+        }
+
+        if (mrpRaw !== '') {
+            if (!pattern.test(mrpRaw)) {
+                throw Error('Enter a valid MRP (maximum 2 decimals).');
+            }
+
+            if (Number(mrpRaw) < actual) {
+                throw Error('MRP cannot be less than the actual price.');
+            }
+        }
+
+        return {
+            free: false,
+            mrp: mrpRaw === '' ? '' : Number(mrpRaw).toFixed(2),
+            actual: actual.toFixed(2)
+        };
+    }
+
+    $('isFree').addEventListener('change', syncPricing);
+    form.elements.mrp.addEventListener('input', syncPricing);
+    form.elements.actual_price.addEventListener('input', syncPricing);
+
+    // Typing 0 (after leaving the field) switches the domain to Free.
+    form.elements.actual_price.addEventListener('change', () => {
+        const value = form.elements.actual_price.value.trim();
+
+        if (value !== '' && Number(value) === 0) {
+            $('isFree').checked = true;
+        }
+
+        syncPricing();
+    });
+
+    // Additional images
+
+    const MAX_EXTRA = 5;
+    let extraFiles = [];
+    let extraURLs = [];
+
+    function renderExtra() {
+        const root = $('extraPreview');
+
+        if (!root) return;
+
+        extraURLs.forEach(url => URL.revokeObjectURL(url));
+        extraURLs = [];
+
+        root.replaceChildren();
+
+        extraFiles.forEach((file, index) => {
+            const url = URL.createObjectURL(file);
+            extraURLs.push(url);
+
+            const card = el('div', 'relative');
+            const img = el('img', 'w-full h-24 object-cover rounded-lg border border-stone-200');
+
+            img.src = url;
+            img.alt = 'Additional image ' + (index + 1);
+
+            const remove = el(
+                'button',
+                'absolute top-1 right-1 w-6 h-6 rounded-full bg-white/95 border border-stone-300 text-xs font-bold leading-none',
+                '×'
+            );
+
+            remove.type = 'button';
+            remove.setAttribute('aria-label', 'Remove image ' + (index + 1));
+
+            remove.onclick = () => {
+                extraFiles.splice(index, 1);
+                renderExtra();
+                touch();
+            };
+
+            card.append(img, remove);
+            root.append(card);
+        });
+
+        $('extraCount').textContent =
+            extraFiles.length + ' / ' + MAX_EXTRA + ' images';
+    }
+
+    function addExtra(list) {
+        const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+        const problems = [];
+
+        Array.from(list).forEach(file => {
+            if (!allowed.includes(file.type)) {
+                problems.push(file.name + ': only PNG, JPG or WEBP.');
+                return;
+            }
+
+            if (file.size > 3 * 1024 * 1024) {
+                problems.push(file.name + ': larger than 3 MB.');
+                return;
+            }
+
+            if (extraFiles.some(item =>
+                item.name === file.name &&
+                item.size === file.size &&
+                item.lastModified === file.lastModified
+            )) {
+                return;
+            }
+
+            if (extraFiles.length >= MAX_EXTRA) {
+                problems.push(file.name + ': maximum ' + MAX_EXTRA + ' images allowed.');
+                return;
+            }
+
+            extraFiles.push(file);
+        });
+
+        renderExtra();
+        touch();
+
+        if (problems.length) {
+            dialog('Additional Images', problems.join('\n'));
+        }
+    }
+
+    if ($('extraImages')) {
+        $('extraImages').addEventListener('focus', resetPageScroll);
+
+        $('extraImages').onchange = () => {
+            addExtra($('extraImages').files);
+            $('extraImages').value = '';
+            resetPageScroll();
+            requestAnimationFrame(resetPageScroll);
+        };
+    }
+
+    if ($('extraZone')) {
+        $('extraZone').ondragover = event => event.preventDefault();
+
+        $('extraZone').ondrop = event => {
+            event.preventDefault();
+
+            if (event.dataTransfer.files.length) {
+                addExtra(event.dataTransfer.files);
+            }
+        };
+    }
+
     // Dialog
 
     function dialog(title, message) {
@@ -1706,11 +1915,15 @@
                 'short_description',
                 'description',
                 'status',
-                'publish_status'
+                'publish_status',
+                'mrp',
+                'actual_price'
             ].forEach(key => {
                 general[key] =
                     form.elements[key]?.value || '';
             });
+
+            general.is_free = $('isFree').checked ? 1 : 0;
 
             const data = {
                 version: 2,
@@ -1863,7 +2076,9 @@
                     'short_description',
                     'description',
                     'status',
-                    'publish_status'
+                    'publish_status',
+                    'mrp',
+                    'actual_price'
                 ].forEach(key => {
                     if (
                         form.elements[key] &&
@@ -1872,6 +2087,12 @@
                         form.elements[key].value = general[key];
                     }
                 });
+
+                if (general.is_free !== undefined) {
+                    $('isFree').checked = Boolean(Number(general.is_free));
+                }
+
+                syncPricing();
 
                 const importedLanguages =
                     general.languages ||
@@ -1952,6 +2173,16 @@
 
         if (!cfg.system_prompt.trim()) {
             dialog('Validation', 'Enter the system prompt.');
+            return;
+        }
+
+        let price;
+
+        try {
+            price = readPricing();
+        } catch (error) {
+            tab('general');
+            dialog('Validation', error.message);
             return;
         }
 
@@ -2043,6 +2274,20 @@
             cfg.system_prompt
         );
 
+        // Pricing (disabled inputs are not sent by FormData).
+
+        data.set('is_free', price.free ? '1' : '0');
+        data.set('mrp', price.mrp);
+        data.set('actual_price', price.actual);
+
+        // Additional images are managed in JavaScript.
+
+        data.delete('additional_images[]');
+
+        extraFiles.forEach(file => {
+            data.append('additional_images[]', file, file.name);
+        });
+
         const button = $('saveBtn');
 
         if (button) button.disabled = true;
@@ -2054,8 +2299,7 @@
         try {
 
             const response = await fetch(
-                form.dataset.endpoint ||
-                'ajax/astro-domain-save.php',
+                SAVE_ENDPOINT,
                 {
                     method: 'POST',
                     body: data,
@@ -2063,7 +2307,18 @@
                 }
             );
 
-            const result = await response.json();
+            const raw = await response.text();
+
+            let result;
+
+            try {
+                result = JSON.parse(raw);
+            } catch {
+                throw Error(
+                    'Server returned HTTP ' + response.status +
+                    ' (not JSON) from ' + SAVE_ENDPOINT
+                );
+            }
 
             if (!response.ok || !result.success) {
                 throw Error(
@@ -2189,6 +2444,7 @@
         variables();
     }
 
+    syncPricing();
     renderAll();
 
 })();

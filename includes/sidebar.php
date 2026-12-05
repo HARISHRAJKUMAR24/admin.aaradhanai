@@ -1,20 +1,29 @@
 <?php
 $siteName = getSiteSetting('site_name', 'AARADHANAI');
 $siteLogo = getSiteImageUrl('logo_image');
-$currentPage = basename(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
-
-
 $currentPage = basename($_SERVER['SCRIPT_NAME'], '.php');
 
-function activeMenu($page)
+function activeMenu($pages)
 {
     global $currentPage;
 
-    return $currentPage === $page
+    $list = is_array($pages) ? $pages : [$pages];
+
+    return in_array($currentPage, $list, true)
         ? 'bg-amber-50 border border-amber-500/80 text-amber-900 font-semibold'
         : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100 font-medium';
 }
 
+function activeIcon($pages)
+{
+    global $currentPage;
+
+    $list = is_array($pages) ? $pages : [$pages];
+
+    return in_array($currentPage, $list, true)
+        ? 'text-amber-600'
+        : 'text-stone-400';
+}
 ?>
 <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 h-screen bg-[#fcfbf9] border-r border-stone-200/90 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out shrink-0">
 
@@ -51,13 +60,11 @@ function activeMenu($page)
 
         <!-- Main Section -->
         <div>
-            <p class="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-400 mb-2">
-                Overview
-            </p>
+            
             <ul class="space-y-1">
                 <li>
-                    <?php $isDashboard = ($currentPage === 'index' || $currentPage === 'index.php' || $currentPage === ''); ?>
-                    <a href="<?php echo ADMIN_URL; ?>/index" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition <?php echo $isDashboard ? 'bg-amber-50 border border-amber-200/80 text-amber-900 font-semibold' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100 font-medium'; ?>">
+                    <?php $isDashboard = ($currentPage === 'index' || $currentPage === ''); ?>
+                    <a href="<?php echo ADMIN_URL; ?>/index" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition <?php echo $isDashboard ? 'bg-amber-50 border border-amber-500/80 text-amber-900 font-semibold' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100 font-medium'; ?>">
                         <svg class="w-4 h-4 <?php echo $isDashboard ? 'text-amber-600' : 'text-stone-400'; ?> shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
                         </svg>
@@ -70,9 +77,8 @@ function activeMenu($page)
                             <svg class="w-4 h-4 text-stone-400 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
                             </svg>
-                            <span>Devotees / Customers</span>
+                            <span>Customers</span>
                         </span>
-                        <span class="text-[11px] px-2 py-0.5 rounded-full bg-stone-200/80 text-stone-700 font-semibold">4.8k</span>
                     </a>
                 </li>
             </ul>
@@ -84,6 +90,17 @@ function activeMenu($page)
                 Astrology &amp; Jathagam
             </p>
             <ul class="space-y-1">
+                <li>
+                    <?php $astroPages = ['astro-domains', 'add-astro-domain', 'edit-astro-domain']; ?>
+                    <a href="<?= ADMIN_URL ?>/astro-domains"
+                        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition <?= activeMenu($astroPages) ?>">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-eye" viewBox="0 0 16 16">
+                            <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8M1.173 8a13 13 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5s3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5s-3.879-1.168-5.168-2.457A13 13 0 0 1 1.172 8z" />
+                            <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0" />
+                        </svg>
+                        <span>Astro Domains</span>
+                    </a>
+                </li>
                 <li>
                     <a href="#" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-stone-600 hover:text-stone-900 hover:bg-stone-100 text-sm font-medium transition">
                         <span class="flex items-center gap-3">
@@ -163,23 +180,17 @@ function activeMenu($page)
                 <li>
                     <a href="<?= ADMIN_URL ?>/settings"
                         class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition <?= activeMenu('settings') ?>">
-
-                        <svg class="w-4 h-4 shrink-0"
+                        <svg class="w-4 h-4 <?= activeIcon('settings') ?> shrink-0"
                             fill="none"
                             stroke="currentColor"
                             stroke-width="1.9"
                             viewBox="0 0 24 24">
-
                             <path stroke-linecap="round"
                                 stroke-linejoin="round"
                                 d="M12 8V4m0 16v-4M4 12h4m8 0h4M6.34 6.34l2.83 2.83m5.66 5.66 2.83 2.83M6.34 17.66l2.83-2.83m5.66-5.66 2.83-2.83" />
-
                             <circle cx="12" cy="12" r="4" />
-
                         </svg>
-
                         <span>Settings</span>
-
                     </a>
                 </li>
             </ul>
