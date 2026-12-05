@@ -53,9 +53,6 @@ function validateAstroApiUrl(string $baseUrl): string
 
     $host = strtolower($parts['host'] ?? '');
 
-    // Trusted API hosts.
-    // Add your own trusted custom API hostname here.
-
     $allowedHosts = [
         'generativelanguage.googleapis.com',
         'api.openai.com',
@@ -66,7 +63,6 @@ function validateAstroApiUrl(string $baseUrl): string
         'api.anthropic.com'
     ];
 
-    // Optional trusted custom HTTPS hosts, configured by server owner.
     if (defined('ASTRO_ALLOWED_API_HOSTS') && is_array(ASTRO_ALLOWED_API_HOSTS)) {
         $allowedHosts = array_merge($allowedHosts, ASTRO_ALLOWED_API_HOSTS);
     }
@@ -135,7 +131,6 @@ function generateAstroPrediction(
             'model' => $model,
             'max_tokens' => 4096,
             'system' => $systemPrompt,
-
             'messages' => [
                 [
                     'role' => 'user',
@@ -186,11 +181,9 @@ function generateAstroPrediction(
                     ]
                 ]
             ],
-
             'contents' => [
                 [
                     'role' => 'user',
-
                     'parts' => [
                         [
                             'text' => $userPrompt
@@ -198,7 +191,6 @@ function generateAstroPrediction(
                     ]
                 ]
             ],
-
             'generationConfig' => [
                 'maxOutputTokens' => 4096
             ]
@@ -221,7 +213,6 @@ function generateAstroPrediction(
 
         $payload = [
             'model' => $model,
-
             'messages' => [
                 [
                     'role' => 'system',
@@ -249,27 +240,17 @@ function generateAstroPrediction(
 
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
-
         CURLOPT_RETURNTRANSFER => true,
-
         CURLOPT_HTTPHEADER => $headers,
-
         CURLOPT_POSTFIELDS => json_encode(
             $payload,
-            JSON_UNESCAPED_UNICODE |
-                JSON_THROW_ON_ERROR
+            JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
         ),
-
         CURLOPT_CONNECTTIMEOUT => 15,
-
         CURLOPT_TIMEOUT => 120,
-
         CURLOPT_FOLLOWLOCATION => false,
-
         CURLOPT_SSL_VERIFYPEER => true,
-
         CURLOPT_SSL_VERIFYHOST => 2,
-
         CURLOPT_PROTOCOLS => CURLPROTO_HTTPS
     ]);
 
@@ -284,16 +265,10 @@ function generateAstroPrediction(
 
     curl_close($ch);
 
-    // ======================================
-    // HANDLE CONNECTION ERROR
-    // ======================================
-
     if ($body === false) {
-
         error_log(
             'Astro AI connection error: ' . $curlError
         );
-
         throw new RuntimeException(
             'Unable to connect to ' . $provider . ' API.'
         );
@@ -301,12 +276,7 @@ function generateAstroPrediction(
 
     $out = json_decode($body, true);
 
-    // ======================================
-    // HANDLE API ERROR
-    // ======================================
-
     if ($status < 200 || $status >= 300) {
-
         $message = $out['error']['message']
             ?? $out['message']
             ?? ('API request failed. Endpoint: ' . $endpoint . ' | Model: ' . $model);
@@ -343,12 +313,7 @@ function generateAstroPrediction(
     $text = '';
 
     if ($apiType === 'gemini') {
-
-        foreach (
-            $out['candidates'][0]['content']['parts'] ?? []
-            as $part
-        ) {
-
+        foreach ($out['candidates'][0]['content']['parts'] ?? [] as $part) {
             if (
                 empty($part['thought']) &&
                 is_string($part['text'] ?? null)
@@ -357,9 +322,7 @@ function generateAstroPrediction(
             }
         }
     } elseif ($apiType === 'claude') {
-
         foreach ($out['content'] ?? [] as $part) {
-
             if (
                 ($part['type'] ?? '') === 'text' &&
                 is_string($part['text'] ?? null)
@@ -368,9 +331,7 @@ function generateAstroPrediction(
             }
         }
     } else {
-
-        $text = $out['choices'][0]['message']['content']
-            ?? '';
+        $text = $out['choices'][0]['message']['content'] ?? '';
     }
 
     if (!is_string($text) || trim($text) === '') {
@@ -395,10 +356,6 @@ if (
 
     try {
 
-        // ==================================
-        // READ REQUEST
-        // ==================================
-
         $raw = file_get_contents('php://input');
 
         if (strlen($raw) > 262144) {
@@ -408,7 +365,6 @@ if (
         }
 
         try {
-
             $x = json_decode(
                 $raw,
                 true,
@@ -416,7 +372,6 @@ if (
                 JSON_THROW_ON_ERROR
             );
         } catch (JsonException $e) {
-
             throw new InvalidArgumentException(
                 'Invalid prediction request JSON.'
             );
@@ -467,38 +422,20 @@ if (
             );
         }
 
-        $provider = trim(
-            (string)($ai['provider'] ?? '')
-        );
-
-        $baseUrl = trim(
-            (string)($ai['base_url'] ?? '')
-        );
-
-        $model = trim(
-            (string)($ai['model'] ?? '')
-        );
-
-        // No default provider.
-        // No default model.
-        // No default API URL.
+        $provider = trim((string)($ai['provider'] ?? ''));
+        $baseUrl  = trim((string)($ai['base_url'] ?? ''));
+        $model    = trim((string)($ai['model'] ?? ''));
 
         if ($provider === '') {
-            throw new InvalidArgumentException(
-                'Provider is missing.'
-            );
+            throw new InvalidArgumentException('Provider is missing.');
         }
 
         if ($baseUrl === '') {
-            throw new InvalidArgumentException(
-                'API Base URL is missing.'
-            );
+            throw new InvalidArgumentException('API Base URL is missing.');
         }
 
         if ($model === '') {
-            throw new InvalidArgumentException(
-                'Model ID is missing.'
-            );
+            throw new InvalidArgumentException('Model ID is missing.');
         }
 
         // ==================================
@@ -532,10 +469,22 @@ if (
         }
 
         $selectedTopic = $v['selected_topic'] ?? '';
+        $languageCode  = $v['language_code'] ?? '';
 
-        $languageCode = $v['language_code'] ?? '';
+        $allowedTopics = [];
+        foreach ($topics as $topic) {
+            if (is_string($topic)) {
+                $allowedTopics[] = $topic;
+            } elseif (
+                is_array($topic) &&
+                ($topic['enabled'] ?? true) !== false &&
+                is_string($topic['title'] ?? null)
+            ) {
+                $allowedTopics[] = $topic['title'];
+            }
+        }
 
-        if (!in_array($selectedTopic, $topics, true)) {
+        if (!is_string($selectedTopic) || !in_array($selectedTopic, $allowedTopics, true)) {
             throw new InvalidArgumentException(
                 'Invalid prediction topic.'
             );
@@ -577,8 +526,7 @@ if (
             'sat' => 'Santali'
         ];
 
-        $language = $languageNames[$languageCode]
-            ?? $languageCode;
+        $language = $languageNames[$languageCode] ?? $languageCode;
 
         // ==================================
         // CURRENT DATE AND TIME
@@ -590,10 +538,8 @@ if (
         );
 
         $v['current_date'] = $now->format('Y-m-d');
-
         $v['current_time'] = $now->format('H:i:s');
-
-        $v['language'] = $language;
+        $v['language']     = $language;
 
         // ==================================
         // DECRYPT SAVED API KEY
@@ -622,23 +568,12 @@ if (
         // ==================================
 
         $variables = [
-            '{{form_data}}' =>
-            'See form_data in supplied user data.',
-
-            '{{calculated_data}}' =>
-            'See calculated_data in supplied user data.',
-
-            '{{selected_topic}}' =>
-            'See selected_topic in supplied user data.',
-
-            '{{language}}' =>
-            $language,
-
-            '{{current_date}}' =>
-            $v['current_date'],
-
-            '{{current_time}}' =>
-            $v['current_time']
+            '{{form_data}}'       => 'See form_data in supplied user data.',
+            '{{calculated_data}}' => 'See calculated_data in supplied user data.',
+            '{{selected_topic}}'  => 'See selected_topic in supplied user data.',
+            '{{language}}'        => $language,
+            '{{current_date}}'    => $v['current_date'],
+            '{{current_time}}'    => $v['current_time']
         ];
 
         $systemPrompt = strtr(
@@ -667,12 +602,8 @@ if (
 
         $userPrompt = json_encode(
             $v,
-            JSON_UNESCAPED_UNICODE |
-                JSON_PRETTY_PRINT |
-                JSON_THROW_ON_ERROR
+            JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR
         );
-
-        // Release session before API request.
 
         session_write_close();
 
@@ -689,10 +620,6 @@ if (
             $userPrompt
         );
 
-        // ==================================
-        // SUCCESS RESPONSE
-        // ==================================
-
         echo json_encode([
             'success' => true,
             'text' => $text
@@ -704,8 +631,7 @@ if (
         echo json_encode([
             'success' => false,
             'message' => $e->getMessage()
-        ], JSON_UNESCAPED_UNICODE |
-            JSON_INVALID_UTF8_SUBSTITUTE);
+        ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     exit;
@@ -718,44 +644,18 @@ if (
 $config = null;
 
 if ($d) {
-
     $config = [
-
         'general' => [
-
             'name' => $d['name'],
-
-            'short_description' =>
-            $d['short_description'],
-
-            'languages' => json_decode(
-                $d['languages'],
-                true
-            )
+            'short_description' => $d['short_description'],
+            'languages' => json_decode($d['languages'], true)
         ],
-
-        'form_config' => json_decode(
-            $d['form_config'],
-            true
-        ),
-
-        'design_config' => json_decode(
-            $d['design_config'],
-            true
-        ),
-
-        'topics_config' => json_decode(
-            $d['topics_config'],
-            true
-        ),
-
-        // Compatibility with existing frontend.
-        // Actual AI configuration stays on the server.
-
+        'form_config' => json_decode($d['form_config'], true),
+        'design_config' => json_decode($d['design_config'], true),
+        'topics_config' => json_decode($d['topics_config'], true),
         'ai_config' => [
             'configured' => true
         ],
-
         'system_prompt' => 'Server-side'
     ];
 }
@@ -766,372 +666,9 @@ if ($d) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Aaradhanai | Vedic Horoscope</title>
+    <title>Aaradhanai | Vedic Horoscope Test</title>
     <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
     <style>
-        :root {
-            --wine: #50151f;
-            --dk: #2d0b13;
-            --gold: #c69a48;
-            --gl: #f2d99d;
-            --paper: #fffdf8;
-            --ink: #302322;
-            --mut: #887b70;
-            --line: #eadfce
-        }
-
-        * {
-            box-sizing: border-box
-        }
-
-        body {
-            margin: 0;
-            background: #f5eee4;
-            color: var(--ink);
-            font-family: Georgia, "Noto Serif Tamil", "Noto Serif", serif
-        }
-
-        button,
-        input,
-        select {
-            font: inherit
-        }
-
-        button {
-            cursor: pointer
-        }
-
-        .top {
-            background: var(--dk);
-            color: var(--gl);
-            padding: 14px 5%;
-            border-bottom: 2px solid var(--gold);
-            letter-spacing: 2px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center
-        }
-
-        .top small {
-            font: 10px Arial;
-            color: #e7d6bd;
-            display: block;
-            letter-spacing: 2px
-        }
-
-        .wrap {
-            width: min(1100px, 94%);
-            margin: 28px auto 60px
-        }
-
-        .panel {
-            background: var(--paper);
-            border: 1px solid var(--line);
-            border-radius: 9px;
-            padding: 24px;
-            margin-bottom: 22px
-        }
-
-        h2 {
-            font-weight: normal;
-            color: var(--wine);
-            font-size: 21px;
-            margin: 0 0 16px
-        }
-
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 14px
-        }
-
-        .g3 {
-            grid-template-columns: repeat(3, 1fr)
-        }
-
-        label {
-            display: block;
-            font: bold 12px Arial;
-            color: #6e4b3e;
-            margin-bottom: 6px
-        }
-
-        input,
-        select {
-            width: 100%;
-            padding: 11px;
-            border: 1px solid #e5d7c5;
-            border-radius: 5px;
-            background: #fff
-        }
-
-        .time-row {
-            display: flex;
-            gap: 8px;
-            align-items: center
-        }
-
-        .time-row input {
-            width: 70px;
-            text-align: center
-        }
-
-        .time-row select {
-            width: 90px
-        }
-
-        .row {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-            margin-top: 18px;
-            align-items: center
-        }
-
-        .btn {
-            border: 0;
-            border-radius: 5px;
-            background: var(--wine);
-            color: var(--gl);
-            padding: 13px 22px;
-            font: bold 13px Arial
-        }
-
-        .btn.s {
-            background: #fffaf0;
-            color: var(--wine);
-            border: 1px solid var(--gold)
-        }
-
-        .note {
-            font: 12px/1.6 Arial;
-            color: var(--mut)
-        }
-
-        .err {
-            color: #a02020;
-            font: 13px/1.5 Arial;
-            margin-top: 10px;
-            white-space: pre-wrap
-        }
-
-        #report {
-            display: none
-        }
-
-        .cover {
-            background: linear-gradient(140deg, #2d0b13, #641e2b);
-            color: #fff;
-            text-align: center;
-            padding: 30px;
-            border: 5px double var(--gold);
-            margin-bottom: 20px
-        }
-
-        .cover h1 {
-            font-weight: normal;
-            color: var(--gl);
-            margin: 6px 0;
-            letter-spacing: 2px
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            font: 13px Arial
-        }
-
-        th,
-        td {
-            border: 1px solid var(--line);
-            padding: 7px 9px;
-            text-align: left
-        }
-
-        th {
-            background: #f8efdf;
-            color: var(--wine)
-        }
-
-        tr:nth-child(even) td {
-            background: #fffaf2
-        }
-
-        .charts {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 18px
-        }
-
-        .chart {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            grid-template-rows: repeat(4, 1fr);
-            aspect-ratio: 1;
-            border: 1px solid var(--gold);
-            background: #fffaf0
-        }
-
-        .c {
-            border: 1px solid #d8c29d;
-            padding: 4px;
-            font: 12px/1.35 Arial;
-            color: #704a35;
-            position: relative;
-            min-width: 0
-        }
-
-        .c i {
-            position: absolute;
-            right: 3px;
-            bottom: 1px;
-            font-size: 9px;
-            color: #b09a78
-        }
-
-        .c b {
-            color: var(--wine)
-        }
-
-        .c.lg {
-            background: #f4e8d3
-        }
-
-        .mid {
-            grid-column: 2/4;
-            grid-row: 2/4;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            color: var(--wine);
-            background: #f4e8d3
-        }
-
-        h3 {
-            font-weight: normal;
-            color: var(--wine);
-            text-align: center;
-            margin: 0 0 10px
-        }
-
-        .hl td {
-            background: #f6ead4 !important;
-            font-weight: bold
-        }
-
-        .bg {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 12px
-        }
-
-        .bg>div {
-            break-inside: avoid
-        }
-
-        .bg table {
-            font-size: 11px
-        }
-
-        .bg b {
-            color: var(--wine);
-            font: bold 13px Arial
-        }
-
-        .pt {
-            white-space: pre-wrap;
-            line-height: 1.95;
-            font-size: 15px;
-            text-align: justify;
-            min-height: 24px
-        }
-
-        .pred h2 {
-            border-bottom: 1px solid var(--gold);
-            padding-bottom: 6px
-        }
-
-        .sp {
-            width: 42px;
-            height: 42px;
-            border: 4px solid #eadfce;
-            border-top-color: var(--wine);
-            border-radius: 50%;
-            animation: sp .8s linear infinite;
-            margin: 0 auto 12px
-        }
-
-        @keyframes sp {
-            to {
-                transform: rotate(360deg)
-            }
-        }
-
-        .pb {
-            height: 8px;
-            background: #eadfce;
-            margin: 14px 0 6px;
-            overflow: hidden;
-            border-radius: 4px
-        }
-
-        #lb {
-            height: 100%;
-            width: 0;
-            background: var(--wine);
-            transition: width .3s
-        }
-
-        .pt p {
-            margin: 0 0 14px
-        }
-
-        @media(max-width:700px) {
-
-            .grid,
-            .charts,
-            .g3,
-            .bg {
-                grid-template-columns: 1fr
-            }
-        }
-
-        @media print {
-            @page {
-                size: A4;
-                margin: 14mm
-            }
-
-            body {
-                background: #fff
-            }
-
-            .top,
-            .form,
-            .noprint {
-                display: none !important
-            }
-
-            .panel {
-                break-inside: avoid-page;
-                border: 0;
-                padding: 8px 0
-            }
-
-            .pred {
-                break-inside: auto
-            }
-
-            .cover {
-                break-after: page
-            }
-
-            h2 {
-                break-after: avoid
-            }
-        }
-
         :root {
             --wine: #92400e;
             --dk: #292524;
@@ -1140,14 +677,37 @@ if ($d) {
             --paper: #fff;
             --ink: #292524;
             --mut: #78716c;
-            --line: #e7e5e4
+            --line: #e7e5e4;
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
         }
 
         body {
+            margin: 0;
             background: #f7f7f5;
+            color: var(--ink);
             font-family: system-ui, "Noto Sans Tamil", Arial, sans-serif;
             font-size: 14px;
-            line-height: 1.6
+            line-height: 1.6;
+        }
+
+        button,
+        input,
+        select,
+        textarea {
+            font: inherit;
+        }
+
+        button {
+            cursor: pointer;
+        }
+
+        [hidden] {
+            display: none !important;
         }
 
         .top {
@@ -1155,169 +715,325 @@ if ($d) {
             color: #292524;
             border-bottom: 1px solid var(--line);
             letter-spacing: 1px;
-            padding: 16px max(4%, calc((100% - 1080px)/2));
+            padding: 16px max(4%, calc((100% - 1080px) / 2));
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
             gap: 12px;
             flex-wrap: wrap;
-            font-weight: 750
+            font-weight: 750;
         }
 
         .top small {
+            font: 10px Arial;
             color: var(--mut);
+            display: block;
             letter-spacing: 1px;
-            margin-top: 3px
+            margin-top: 3px;
         }
 
         .wrap {
             width: min(1080px, 94%);
-            margin: 28px auto 60px
+            margin: 28px auto 60px;
         }
 
         .panel {
+            background: var(--paper);
+            border: 1px solid var(--line);
             border-radius: 14px;
             padding: 26px;
+            margin-bottom: 22px;
             box-shadow: 0 2px 8px #29252406;
-            min-width: 0
+            min-width: 0;
         }
 
         h2 {
             font-weight: 650;
             font-size: 19px;
             color: var(--ink);
-            line-height: 1.5
+            line-height: 1.5;
+            margin: 0 0 16px;
         }
 
         h3 {
             font-weight: 600;
-            color: var(--ink)
+            color: var(--ink);
+            text-align: center;
+            margin: 0 0 10px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
         }
 
         label {
+            display: block;
             font: 600 13px/1.5 system-ui, sans-serif;
             color: #44403c;
-            margin-bottom: 7px
+            margin-bottom: 7px;
         }
 
         input,
-        select {
+        select,
+        textarea {
+            width: 100%;
             min-height: 44px;
+            padding: 11px;
             border: 1px solid #d6d3d1;
             border-radius: 8px;
+            background: #fff;
             color: #292524;
-            max-width: 100%
+            max-width: 100%;
         }
 
         input[type=radio],
         input[type=checkbox] {
             min-height: 0;
-            accent-color: #92400e
+            width: auto;
+            accent-color: #92400e;
         }
 
         input:focus,
-        select:focus {
+        select:focus,
+        textarea:focus {
             outline: 2px solid #d6a65e;
-            outline-offset: 2px
+            outline-offset: 2px;
+        }
+
+        /* Worldwide City Autocomplete Dropdown */
+        .loc-wrap {
+            position: relative;
+            width: 100%;
+        }
+
+        .loc-meta {
+            margin-top: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            line-height: 1.4;
+        }
+
+        .loc-meta.searching {
+            color: #92400e;
+        }
+
+        .loc-meta.warn {
+            color: #a13232;
+        }
+
+        .loc-suggestions {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            background: #fff;
+            border: 1px solid #d6a65e;
+            border-radius: 10px;
+            box-shadow: 0 12px 28px rgba(41, 37, 36, 0.14);
+            max-height: 250px;
+            overflow-y: auto;
+            z-index: 1000;
+        }
+
+        .loc-item {
+            padding: 10px 14px;
+            border-bottom: 1px solid #f5f5f4;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .loc-item:last-child {
+            border-bottom: 0;
+        }
+
+        .loc-item:hover,
+        .loc-item.active {
+            background: #fff7ed;
+        }
+
+        .loc-item strong {
+            display: block;
+            font-size: 13.5px;
+            color: #292524;
+            margin-bottom: 2px;
+        }
+
+        .loc-item small {
+            display: block;
+            font-size: 12px;
+            color: #78716c;
+        }
+
+        .loc-empty {
+            padding: 12px 14px;
+            font-size: 13px;
+            color: #78716c;
+            text-align: center;
+        }
+
+        .time-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .time-row input {
+            width: 70px;
+            text-align: center;
+        }
+
+        .time-row select {
+            width: 90px;
+        }
+
+        .row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 18px;
+            align-items: center;
         }
 
         .btn {
+            border: 0;
             border-radius: 8px;
             color: #fff;
             background: #92400e;
+            padding: 13px 22px;
             font: 600 14px system-ui, sans-serif;
-            min-height: 44px
+            min-height: 44px;
         }
 
         .btn.s {
             background: white;
             color: #44403c;
-            border: 1px solid #d6d3d1
+            border: 1px solid #d6d3d1;
+        }
+
+        .note {
+            font: 12px/1.6 Arial;
+            color: var(--mut);
+        }
+
+        .err {
+            color: #a02020;
+            font: 13px/1.5 Arial;
+            margin-top: 10px;
+            white-space: pre-wrap;
         }
 
         #domainSelect {
             padding-bottom: 18px;
-            border-bottom: 1px solid var(--line)
+            border-bottom: 1px solid var(--line);
         }
 
         #configStatus {
             font-size: 12px;
             color: #57534e;
-            margin: 10px 0
+            margin: 10px 0;
         }
 
         #domainTitle {
             margin: 16px 0 4px;
-            font-size: 23px
+            font-size: 23px;
         }
 
         #domainDesc {
             color: var(--mut);
-            margin: 0 0 18px
+            margin: 0 0 18px;
         }
 
         #dynamicFields {
             border-radius: 10px;
             margin-bottom: 18px;
-            min-width: 0
+            min-width: 0;
         }
 
         #dynamicFields>div {
-            min-width: 0
+            min-width: 0;
+        }
+
+        #report {
+            display: none;
         }
 
         .cover {
             background: #fff;
             color: var(--ink);
+            text-align: center;
             border: 1px solid var(--line);
             border-top: 4px solid #b45309;
             border-radius: 14px;
-            padding: 30px 20px
+            padding: 30px 20px;
+            margin-bottom: 20px;
         }
 
         .cover h1 {
             color: #92400e;
             font-weight: 750;
+            margin: 6px 0;
             letter-spacing: 1px;
-            font-size: 25px
+            font-size: 25px;
         }
 
         .cover .note {
-            color: var(--mut) !important
+            color: var(--mut) !important;
         }
 
         #cvn {
             color: var(--ink) !important;
-            font-weight: 650
+            font-weight: 650;
         }
 
         table {
-            font: 13px/1.6 system-ui, "Noto Sans Tamil", sans-serif
+            width: 100%;
+            border-collapse: collapse;
+            font: 13px/1.6 system-ui, "Noto Sans Tamil", sans-serif;
         }
 
         th,
         td {
+            border: 1px solid var(--line);
             padding: 10px 12px;
-            border-color: var(--line);
-            overflow-wrap: anywhere
+            text-align: left;
+            overflow-wrap: anywhere;
         }
 
         th {
             background: #fafaf9;
             color: #44403c;
-            font-weight: 650
+            font-weight: 650;
         }
 
         tr:nth-child(even) td {
-            background: #fafaf9
+            background: #fafaf9;
+        }
+
+        .charts {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+        }
+
+        .charts>div {
+            min-width: 0;
         }
 
         .chart {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            aspect-ratio: 1;
             background: #fff;
-            border-color: #d6d3d1;
+            border: 1px solid #d6d3d1;
             border-radius: 8px;
-            overflow: hidden
+            overflow: hidden;
         }
 
         .c {
-            border-color: #e7e5e4;
+            border: 1px solid #e7e5e4;
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -1325,7 +1041,13 @@ if ($d) {
             gap: 4px;
             padding: 4px;
             text-align: center;
-            font: 12px/1.4 system-ui, sans-serif
+            font: 12px/1.4 system-ui, sans-serif;
+            color: #704a35;
+            min-width: 0;
+        }
+
+        .c b {
+            color: var(--wine);
         }
 
         .c i {
@@ -1333,31 +1055,51 @@ if ($d) {
             font-style: normal;
             font-size: 10px;
             color: #78716c;
-            overflow-wrap: anywhere
+            overflow-wrap: anywhere;
         }
 
         .c.lg,
         .mid {
-            background: #fff7ed
+            background: #fff7ed;
         }
 
-        .charts>div {
-            min-width: 0
+        .mid {
+            grid-column: 2 / 4;
+            grid-row: 2 / 4;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            color: var(--wine);
+        }
+
+        .hl td {
+            background: #f6ead4 !important;
+            font-weight: bold;
         }
 
         .bg {
-            grid-template-columns: repeat(2, minmax(0, 1fr))
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
         }
 
         .bg>div {
             border: 1px solid var(--line);
             border-radius: 8px;
             padding: 12px;
-            min-width: 0
+            min-width: 0;
+            break-inside: avoid;
         }
 
         .bg table {
-            margin-top: 8px
+            font-size: 11px;
+            margin-top: 8px;
+        }
+
+        .bg b {
+            color: var(--wine);
+            font: bold 13px Arial;
         }
 
         .pt {
@@ -1365,7 +1107,8 @@ if ($d) {
             text-align: start;
             line-height: 1.85;
             font-size: 15px;
-            overflow-wrap: anywhere
+            overflow-wrap: anywhere;
+            min-height: 24px;
         }
 
         .pt h3,
@@ -1375,37 +1118,37 @@ if ($d) {
             text-align: start;
             margin: 24px 0 10px;
             color: #78350f;
-            line-height: 1.6
+            line-height: 1.6;
         }
 
         .pt p {
-            margin: 0 0 14px
+            margin: 0 0 14px;
         }
 
         .pt ul,
         .pt ol {
             padding-inline-start: 24px;
-            margin: 8px 0 18px
+            margin: 8px 0 18px;
         }
 
         .pt li {
-            margin: 6px 0
+            margin: 6px 0;
         }
 
         .pt hr {
             border: 0;
             border-top: 1px solid var(--line);
-            margin: 22px 0
+            margin: 22px 0;
         }
 
         .pt strong {
-            font-weight: 700
+            font-weight: 700;
         }
 
         .pred h2 {
             border-bottom: 1px solid var(--line);
             padding-bottom: 14px;
-            margin-bottom: 18px
+            margin-bottom: 18px;
         }
 
         .pt.failed {
@@ -1414,73 +1157,126 @@ if ($d) {
             border-radius: 8px;
             padding: 14px;
             color: #9a3412;
-            font-size: 14px
+            font-size: 14px;
+        }
+
+        .sp {
+            width: 42px;
+            height: 42px;
+            border: 4px solid #eadfce;
+            border-top-color: var(--wine);
+            border-radius: 50%;
+            animation: sp .8s linear infinite;
+            margin: 0 auto 12px;
+        }
+
+        @keyframes sp {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .pb {
+            height: 8px;
+            background: #eadfce;
+            margin: 14px 0 6px;
+            overflow: hidden;
+            border-radius: 4px;
+        }
+
+        #lb {
+            height: 100%;
+            width: 0;
+            background: var(--wine);
+            transition: width .3s;
         }
 
         #ld {
             position: sticky;
             bottom: 12px;
             z-index: 2;
-            box-shadow: 0 4px 24px #29252420
+            box-shadow: 0 4px 24px #29252420;
         }
 
         @media(max-width:700px) {
-            .panel {
-                padding: 16px
+
+            .grid,
+            .charts,
+            .bg {
+                grid-template-columns: 1fr;
             }
 
-            .bg {
-                grid-template-columns: 1fr
+            .panel {
+                padding: 16px;
             }
 
             .top {
-                padding: 12px 4%
+                padding: 12px 4%;
             }
 
             .wrap {
-                margin-top: 16px
+                margin-top: 16px;
             }
 
             .pt {
-                font-size: 14px
+                font-size: 14px;
             }
 
             th,
             td {
-                padding: 7px
+                padding: 7px;
             }
 
             .cover {
-                padding: 22px 12px
+                padding: 22px 12px;
             }
         }
 
         @media print {
+            @page {
+                size: A4;
+                margin: 14mm;
+            }
+
             body {
-                background: #fff
+                background: #fff;
+            }
+
+            .top,
+            .form,
+            .noprint {
+                display: none !important;
             }
 
             .wrap {
                 width: 100%;
-                margin: 0
+                margin: 0;
             }
 
             .panel {
                 box-shadow: none;
                 border: 0;
-                padding: 8px 0
+                padding: 8px 0;
+            }
+
+            .pred {
+                break-inside: auto;
             }
 
             .cover {
-                break-after: auto
+                break-after: auto;
+            }
+
+            h2 {
+                break-after: avoid;
             }
 
             .pt {
-                font-size: 11pt
+                font-size: 11pt;
             }
 
             .bg {
-                grid-template-columns: repeat(2, minmax(0, 1fr))
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
         }
     </style>
@@ -1498,7 +1294,7 @@ if ($d) {
                 <p id="configStatus"></p>
                 <h2 id="domainTitle"></h2>
                 <p id="domainDesc"></p>
-                <div class="grid" id="dynamicFields"></div><datalist id="cl"></datalist><label>Report language<select id="lang"></select></label>
+                <div class="grid" id="dynamicFields"></div><label>Report language<select id="lang"></select></label>
                 <div class="row"><button class="btn" id="generate" type="submit">Generate Prediction</button><span class="note">Test only · approximate sidereal calculations · IST</span></div>
                 <div class="err" id="err"></div>
             </form>
@@ -1506,10 +1302,10 @@ if ($d) {
 
         <section id="report">
             <div class="cover">
-                <div style="font-size:30px;color:var(--gl)">ॐ</div>
+                <div style="font-size:30px;color:var(--wine)">ॐ</div>
                 <h1>AARADHANAI</h1>
-                <div class="note" style="color:#ead9c7"><span id="reportDomain"></span></div>
-                <div id="cvn" style="font-size:22px;color:var(--gl);margin-top:12px"></div>
+                <div class="note"><span id="reportDomain"></span></div>
+                <div id="cvn" style="font-size:22px;margin-top:12px"></div>
             </div>
             <section class="panel">
                 <h2>Birth Profile & Panchanga / பஞ்சாங்கம்</h2>
@@ -1614,6 +1410,7 @@ if ($d) {
                 }
             }
         }
+
         /* ===== CORE ===== */
         const D = Math.PI / 180,
             n360 = x => ((x % 360) + 360) % 360,
@@ -1621,16 +1418,16 @@ if ($d) {
         const jdUT = (y, m, d, h) => {
             if (m <= 2) {
                 y--;
-                m += 12
+                m += 12;
             }
             const A = Math.floor(y / 100),
                 B = 2 - A + Math.floor(A / 4);
-            return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5 + h / 24
+            return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5 + h / 24;
         };
         const T = jd => (jd - 2451545) / 36525,
             ayan = jd => {
                 const t = T(jd);
-                return AYAN0 + (5028.796195 * t + 1.1054348 * t * t) / 3600
+                return AYAN0 + (5028.796195 * t + 1.1054348 * t * t) / 3600;
             };
         const rahu = jd => n360(125.04452 - 1934.136261 * T(jd) - ayan(jd));
 
@@ -1639,15 +1436,16 @@ if ($d) {
                 g = n360(280.46061837 + 360.98564736629 * (jd - 2451545) + 0.000387933 * t * t),
                 r = n360(g + lon) * D,
                 e = (23.4392911 - 0.0130042 * t) * D;
-            return n360(Math.atan2(Math.cos(r), -(Math.sin(r) * Math.cos(e) + Math.tan(lat * D) * Math.sin(e))) / D - ayan(jd))
+            return n360(Math.atan2(Math.cos(r), -(Math.sin(r) * Math.cos(e) + Math.tan(lat * D) * Math.sin(e))) / D - ayan(jd));
         }
 
         function sidLon(body, jd) {
             const dt = new Date((jd - 2440587.5) * 864e5),
                 v = Astronomy.GeoVector(body, dt, true),
                 e = 23.4392911 * D;
-            return n360(Math.atan2(v.y * Math.cos(e) + v.z * Math.sin(e), v.x) / D - ayan(jd))
+            return n360(Math.atan2(v.y * Math.cos(e) + v.z * Math.sin(e), v.x) / D - ayan(jd));
         }
+
         const NK = ['அசுவினி', 'பரணி', 'கார்த்திகை', 'ரோகிணி', 'மிருகசீரிஷம்', 'திருவாதிரை', 'புனர்பூசம்', 'பூசம்', 'ஆயில்யம்', 'மகம்', 'பூரம்', 'உத்திரம்', 'அஸ்தம்', 'சித்திரை', 'சுவாதி', 'விசாகம்', 'அனுஷம்', 'கேட்டை', 'மூலம்', 'பூராடம்', 'உத்திராடம்', 'திருவோணம்', 'அவிட்டம்', 'சதயம்', 'பூரட்டாதி', 'உத்திரட்டாதி', 'ரேவதி'];
         const NKE = ['Ashwini', 'Bharani', 'Krittika', 'Rohini', 'Mrigashira', 'Ardra', 'Punarvasu', 'Pushya', 'Ashlesha', 'Magha', 'P.Phalguni', 'U.Phalguni', 'Hasta', 'Chitra', 'Swati', 'Vishakha', 'Anuradha', 'Jyeshtha', 'Mula', 'P.Ashadha', 'U.Ashadha', 'Shravana', 'Dhanishta', 'Shatabhisha', 'P.Bhadrapada', 'U.Bhadrapada', 'Revati'];
         const RA = ['மேஷம்', 'ரிஷபம்', 'மிதுனம்', 'கடகம்', 'சிம்மம்', 'கன்னி', 'துலாம்', 'விருச்சிகம்', 'தனுசு', 'மகரம்', 'கும்பம்', 'மீனம்'],
@@ -1698,7 +1496,7 @@ if ($d) {
                 i,
                 pada: Math.floor((l % s) / (s / 4)) + 1,
                 frac: (l % s) / s
-            }
+            };
         };
 
         function compute(y, mo, d, h, mi, s, off, lat, lon) {
@@ -1711,7 +1509,7 @@ if ($d) {
                 P[b] = {
                     l,
                     r: b !== 'Sun' && b !== 'Moon' && n360(c - a + 180) - 180 < 0
-                }
+                };
             }
             P.Rahu = {
                 l: rahu(jd),
@@ -1736,7 +1534,7 @@ if ($d) {
                 ka,
                 yg: YG[Math.floor(n360(sn + m) / (360 / 27))],
                 wd: new Date(Date.UTC(y, mo - 1, d)).getUTCDay()
-            }
+            };
         }
 
         function dashas(moon, jd) {
@@ -1753,9 +1551,9 @@ if ($d) {
                     en: st + len,
                     y: DY[L]
                 });
-                st += len
+                st += len;
             }
-            return o
+            return o;
         }
 
         function bhuktis(md) {
@@ -1770,19 +1568,19 @@ if ($d) {
                     st,
                     en: st + len
                 });
-                st += len
+                st += len;
             }
-            return o
+            return o;
         }
 
         const $ = id => document.getElementById(id),
             fd = jd => {
                 const d = new Date((jd - 2440587.5) * 864e5 + 19800e3);
-                return String(d.getUTCDate()).padStart(2, '0') + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + d.getUTCFullYear()
+                return String(d.getUTCDate()).padStart(2, '0') + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + d.getUTCFullYear();
             };
         const dms = x => {
             x = Math.round(x * 3600);
-            return Math.floor(x / 3600) + '°' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + "'" + String(x % 60).padStart(2, '0') + '"'
+            return Math.floor(x / 3600) + '°' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + "'" + String(x % 60).padStart(2, '0') + '"';
         };
         const HOME = [
             [0, 1],
@@ -1798,12 +1596,229 @@ if ($d) {
             [1, 0],
             [0, 0]
         ];
-        const CITY = {};
-        'Chennai,13.08,80.27;Thanjavur,10.77,79.13;Coimbatore,11.02,76.96;Madurai,9.92,78.12;Trichy,10.80,78.69;Tiruchirappalli,10.80,78.69;Salem,11.66,78.15;Tirunelveli,8.73,77.70;Erode,11.34,77.73;Vellore,12.92,79.13;Tiruppur,11.11,77.34;Thoothukudi,8.76,78.13;Nagercoil,8.18,77.43;Kanyakumari,8.08,77.54;Dindigul,10.37,77.98;Karur,10.96,78.08;Namakkal,11.22,78.17;Kumbakonam,10.96,79.38;Cuddalore,11.75,79.77;Pudukkottai,10.38,78.82;Sivaganga,9.85,78.48;Ramanathapuram,9.37,78.83;Virudhunagar,9.59,77.96;Theni,10.01,77.48;Krishnagiri,12.52,78.21;Dharmapuri,12.13,78.16;Nagapattinam,10.77,79.84;Tiruvarur,10.77,79.64;Pollachi,10.66,77.01;Hosur,12.74,77.83;Pondicherry,11.93,79.83;Bengaluru,12.97,77.59;Hyderabad,17.39,78.49;Mumbai,19.08,72.88;Delhi,28.61,77.21;Kolkata,22.57,88.36;Kochi,9.93,76.27;Thiruvananthapuram,8.52,76.94;Colombo,6.93,79.85'.split(';').forEach(s => {
-            const [a, b, c] = s.split(',');
-            CITY[a.toLowerCase()] = [+b, +c];
-            $('cl').innerHTML += '<option value="' + a + '">'
-        });
+
+        /* ===== WORLDWIDE LOCATION AUTOCOMPLETE (PHOTON / OSM) ===== */
+        const cleanText = v => (v || '').trim();
+
+        function getLocationDetails(properties) {
+            const p = properties || {};
+            const city = p.city || p.locality || p.municipality || p.name || p.district || p.county || '';
+            const district = p.district || p.county || '';
+            const state = p.state || p.province || '';
+            const country = p.country || '';
+
+            const unique = [];
+            [city, district, state, country].forEach(val => {
+                val = cleanText(val);
+                if (val && !unique.some(e => e.toLowerCase() === val.toLowerCase())) {
+                    unique.push(val);
+                }
+            });
+
+            return {
+                city: cleanText(city),
+                district: cleanText(district),
+                state: cleanText(state),
+                country: cleanText(country),
+                display: unique.join(', ')
+            };
+        }
+
+        function getPlacePriority(feature) {
+            const p = feature.properties || {};
+            const type = (p.type || '').toLowerCase();
+            const osmKey = (p.osm_key || '').toLowerCase();
+            const osmValue = (p.osm_value || '').toLowerCase();
+
+            if (type === 'city' || osmValue === 'city') return 100;
+            if (type === 'town' || osmValue === 'town') return 90;
+            if (osmKey === 'place' && ['city', 'town', 'village'].includes(osmValue)) return 85;
+            if (type === 'village' || osmValue === 'village') return 80;
+            if (type === 'municipality' || osmValue === 'municipality') return 70;
+            return 0;
+        }
+
+        function validCoordinates(feature) {
+            const coords = feature.geometry?.coordinates;
+            if (!Array.isArray(coords) || coords.length < 2) return false;
+            const [lon, lat] = coords;
+            return Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+        }
+
+        async function fetchLocations(query, signal) {
+            const url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(query) + '&limit=15';
+            const response = await fetch(url, {
+                signal
+            });
+            if (!response.ok) throw new Error('Geocoding service unavailable');
+            const data = await response.json();
+
+            return (data.features || [])
+                .filter(validCoordinates)
+                .map(feature => ({
+                    feature,
+                    priority: getPlacePriority(feature)
+                }))
+                .filter(item => item.priority > 0)
+                .sort((a, b) => b.priority - a.priority)
+                .map(item => item.feature);
+        }
+
+        function attachLocationAutocomplete(inputEl, onSelect) {
+            const wrap = document.createElement('div');
+            wrap.className = 'loc-wrap';
+            inputEl.parentNode.insertBefore(wrap, inputEl);
+            wrap.appendChild(inputEl);
+            inputEl.setAttribute('autocomplete', 'off');
+
+            const statusBadge = document.createElement('div');
+            statusBadge.className = 'loc-meta';
+            statusBadge.hidden = true;
+
+            const listBox = document.createElement('div');
+            listBox.className = 'loc-suggestions';
+            listBox.setAttribute('role', 'listbox');
+            listBox.hidden = true;
+
+            wrap.append(statusBadge, listBox);
+
+            let timer = null;
+            let reqController = null;
+            let activeIndex = -1;
+            let currentItems = [];
+
+            const closeDropdown = () => {
+                listBox.hidden = true;
+                listBox.replaceChildren();
+                activeIndex = -1;
+                currentItems = [];
+            };
+
+            const setHighlight = idx => {
+                const nodes = listBox.querySelectorAll('.loc-item');
+                nodes.forEach((n, i) => n.classList.toggle('active', i === idx));
+                if (nodes[idx]) nodes[idx].scrollIntoView({
+                    block: 'nearest'
+                });
+            };
+
+            const chooseFeature = feature => {
+                const [lon, lat] = feature.geometry.coordinates;
+                const details = getLocationDetails(feature.properties);
+                const label = details.display || details.city || inputEl.value.trim();
+                const coords = {
+                    name: label,
+                    city: details.city,
+                    state: details.state,
+                    country: details.country,
+                    lat: Number(lat.toFixed(6)),
+                    lon: Number(lon.toFixed(6))
+                };
+
+                inputEl.value = label;
+                statusBadge.hidden = true;
+                closeDropdown();
+                onSelect(coords);
+            };
+
+            inputEl.addEventListener('input', () => {
+                onSelect(null);
+                clearTimeout(timer);
+                const q = inputEl.value.trim();
+
+                if (q.length < 2) {
+                    statusBadge.hidden = true;
+                    closeDropdown();
+                    return;
+                }
+
+                statusBadge.hidden = false;
+                statusBadge.className = 'loc-meta searching';
+                statusBadge.textContent = 'Searching city...';
+
+                timer = setTimeout(async () => {
+                    if (reqController) reqController.abort();
+                    reqController = new AbortController();
+                    try {
+                        const results = await fetchLocations(q, reqController.signal);
+                        if (inputEl.value.trim() !== q) return;
+
+                        listBox.replaceChildren();
+                        currentItems = results;
+                        activeIndex = -1;
+
+                        if (!results.length) {
+                            statusBadge.className = 'loc-meta warn';
+                            statusBadge.textContent = 'No city found. Try adding state or country.';
+                            const empty = document.createElement('div');
+                            empty.className = 'loc-empty';
+                            empty.textContent = 'No matching city or town found.';
+                            listBox.appendChild(empty);
+                            listBox.hidden = false;
+                            return;
+                        }
+
+                        statusBadge.hidden = true;
+                        results.forEach((feature, idx) => {
+                            const p = feature.properties || {};
+                            const details = getLocationDetails(p);
+
+                            const row = document.createElement('div');
+                            row.className = 'loc-item';
+                            row.setAttribute('role', 'option');
+
+                            const info = document.createElement('div');
+                            const title = document.createElement('strong');
+                            title.textContent = details.city || p.name || 'Unknown';
+                            const sub = document.createElement('small');
+                            sub.textContent = details.display;
+                            info.append(title, sub);
+
+                            row.append(info);
+                            row.addEventListener('mousedown', e => {
+                                e.preventDefault();
+                                chooseFeature(feature);
+                            });
+                            row.addEventListener('mouseenter', () => {
+                                activeIndex = idx;
+                                setHighlight(idx);
+                            });
+                            listBox.appendChild(row);
+                        });
+
+                        listBox.hidden = false;
+                    } catch (err) {
+                        if (err.name !== 'AbortError') {
+                            statusBadge.className = 'loc-meta warn';
+                            statusBadge.textContent = 'Location search unavailable. Check connection.';
+                            closeDropdown();
+                        }
+                    }
+                }, 380);
+            });
+
+            inputEl.addEventListener('keydown', e => {
+                if (listBox.hidden || !currentItems.length) return;
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    activeIndex = (activeIndex + 1) % currentItems.length;
+                    setHighlight(activeIndex);
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    activeIndex = (activeIndex - 1 + currentItems.length) % currentItems.length;
+                    setHighlight(activeIndex);
+                } else if (e.key === 'Enter' && activeIndex >= 0) {
+                    e.preventDefault();
+                    chooseFeature(currentItems[activeIndex]);
+                } else if (e.key === 'Escape') {
+                    closeDropdown();
+                }
+            });
+
+            document.addEventListener('click', e => {
+                if (!wrap.contains(e.target)) closeDropdown();
+            });
+        }
 
         function chart(el, sign, lgSign, title) {
             el.innerHTML = '';
@@ -1815,12 +1830,12 @@ if ($d) {
                 const pl = Object.keys(sign).filter(k => sign[k] === i).map(k => PA[k]);
                 if (i === lgSign) pl.unshift('ல');
                 c.innerHTML = '<b>' + pl.join(' ') + '</b><i>' + RA[i] + '</i>';
-                el.appendChild(c)
+                el.appendChild(c);
             });
             const m = document.createElement('div');
             m.className = 'c mid';
             m.innerHTML = title;
-            el.appendChild(m)
+            el.appendChild(m);
         }
 
         const SL = ['Mars', 'Venus', 'Mercury', 'Moon', 'Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Saturn', 'Jupiter'],
@@ -1840,7 +1855,7 @@ if ($d) {
                 hs = {};
             for (const k in R.P) {
                 sg[k] = Math.floor(R.P[k].l / 30);
-                hs[k] = (sg[k] - ls + 12) % 12 + 1
+                hs[k] = (sg[k] - ls + 12) % 12 + 1;
             }
             const lord = h => SL[(ls + h - 1) % 12],
                 dig = k => EX[k] == null ? '' : sg[k] == EX[k] ? 'exalted' : sg[k] == (EX[k] + 6) % 12 ? 'debilitated' : SL[sg[k]] == k ? 'own sign' : '';
@@ -1875,7 +1890,7 @@ if ($d) {
                     const h = i + 1,
                         L = lord(h),
                         oc = Object.keys(R.P).filter(k => hs[k] == h);
-                    return 'H' + h + ' ' + RAE[(ls + i) % 12] + ' lord ' + L + ' in H' + hs[L] + (oc.length ? ' [occupied by ' + oc.join(',') + ']' : '')
+                    return 'H' + h + ' ' + RAE[(ls + i) % 12] + ' lord ' + L + ' in H' + hs[L] + (oc.length ? ' [occupied by ' + oc.join(',') + ']' : '');
                 }).join('; ') +
                 '.\nYogas/doshas found: ' + y.map(a => a[0]).join('; ') + '.';
             return {
@@ -1887,14 +1902,15 @@ if ($d) {
                 y,
                 ctx,
                 now
-            }
+            };
         }
 
         let SYS = '',
             ab = null,
             LAST = null,
             config = null,
-            submitted = {};
+            submitted = {},
+            selectedCoords = null;
         const controls = new Map();
 
         function loadConfig(x) {
@@ -1903,6 +1919,7 @@ if ($d) {
             config = x;
             SYS = x.system_prompt || x.prompt_config.system_prompt;
             controls.clear();
+            selectedCoords = null;
             $('dynamicFields').replaceChildren();
             $('report').style.display = 'none';
             $('domainTitle').textContent = x.general?.name || 'Astro Domain';
@@ -1911,7 +1928,7 @@ if ($d) {
             $('configStatus').textContent = 'Configuration loaded';
             const d = x.design_config || {};
             $('generate').textContent = d.buttonText || 'Generate Prediction';
-            $('generate').style.backgroundColor = d.color || '#50151f';
+            $('generate').style.backgroundColor = d.color || '#92400e';
             Object.assign($('dynamicFields').style, {
                 background: d.background || '',
                 color: d.textColor || '',
@@ -1949,7 +1966,7 @@ if ($d) {
                         v.max = max;
                         v.placeholder = ph;
                         v.required = !!f.required;
-                        r.append(v)
+                        r.append(v);
                     }
                     for (const v of ['AM', 'PM']) ap.add(new Option(v, v));
                     r.append(ap);
@@ -1970,7 +1987,7 @@ if ($d) {
                         r.style.width = 'auto';
                         lab.style.cssText = 'border:1px solid #eadfce;padding:8px;border-radius:8px';
                         lab.append(r, document.createTextNode(' ' + o));
-                        row.append(lab)
+                        row.append(lab);
                     }
                     w.append(row);
                     controls.set(f.key, () => row.querySelector(':checked')?.value || '');
@@ -1985,15 +2002,21 @@ if ($d) {
                 else {
                     n = document.createElement('input');
                     n.type = ['date', 'time', 'number', 'email', 'tel', 'password', 'range', 'checkbox'].includes(f.type) ? f.type : 'text';
-                    if (f.type === 'location') n.setAttribute('list', 'cl');
                     if (f.type === 'file' || f.type === 'image') throw Error('File fields are not supported in this test.');
                 }
                 n.required = !!f.required;
                 n.disabled = !!f.disabled;
                 n.readOnly = !!f.readonly;
-                n.placeholder = f.placeholder || '';
+                n.placeholder = f.placeholder || (f.type === 'location' ? 'Search birth city (e.g. Thanjavur, Chennai, London)' : '');
                 n.value = f.default || '';
                 w.append(n);
+
+                if (f.type === 'location') {
+                    attachLocationAutocomplete(n, coords => {
+                        selectedCoords = coords;
+                    });
+                }
+
                 controls.set(f.key, () => n.disabled ? undefined : n.multiple ? Array.from(n.selectedOptions, o => o.value) : n.type === 'checkbox' ? n.checked : n.value);
             }
             $('lang').replaceChildren();
@@ -2006,16 +2029,17 @@ if ($d) {
         function sections() {
             return config.topics_config.filter(t => t.enabled !== false).map(t => {
                 const title = typeof t === 'string' ? t : t.title;
-                return [title, title]
+                return [title, title];
             });
         }
+
         async function llm(user, signal) {
             const context = JSON.parse(user);
             context.language_code = $('lang').value;
             const r = await fetch((() => {
                 const u = new URL(location.href);
                 u.searchParams.set('action', 'predict');
-                return u.href
+                return u.href;
             })(), {
                 method: 'POST',
                 signal,
@@ -2031,6 +2055,7 @@ if ($d) {
             if (!r.ok || !j.success) throw Error(j.message || 'Request failed');
             return j.text;
         }
+
         async function runAll() {
             const {
                 R,
@@ -2130,7 +2155,7 @@ if ($d) {
                 ['Lagna', R.lg]
             ].concat(Object.keys(R.P).map(k => [k, R.P[k].l])).map(([k, l]) => {
                 const n = nak(l);
-                return '<tr><td>' + (k === 'Lagna' ? 'லக்கினம்' : PT[k]) + (R.P[k] && R.P[k].r && k !== 'Rahu' && k !== 'Ketu' ? ' (வ)' : '') + '</td><td>' + dms(l) + '</td><td>' + RA[Math.floor(l / 30)] + '</td><td>' + (k === 'Lagna' ? 1 : A.hs[k]) + '</td><td>' + dms(l % 30) + '</td><td>' + NK[n.i] + '</td><td>' + n.pada + '</td><td>' + RA[Math.floor(l * 9 / 30) % 12] + '</td></tr>'
+                return '<tr><td>' + (k === 'Lagna' ? 'லக்கினம்' : PT[k]) + (R.P[k] && R.P[k].r && k !== 'Rahu' && k !== 'Ketu' ? ' (வ)' : '') + '</td><td>' + dms(l) + '</td><td>' + RA[Math.floor(l / 30)] + '</td><td>' + (k === 'Lagna' ? 1 : A.hs[k]) + '</td><td>' + dms(l % 30) + '</td><td>' + NK[n.i] + '</td><td>' + n.pada + '</td><td>' + RA[Math.floor(l * 9 / 30) % 12] + '</td></tr>';
             }).join('');
             $('refnote').textContent = '(வ) = வக்ரம் / retrograde. Rahu = mean node. Houses are whole-sign from Lagna.';
             $('yg').innerHTML = '<tr><th>Yoga / Dosha</th><th>Reason</th><th>Type</th></tr>' + A.y.map(a => '<tr><td>' + a[0] + '</td><td>' + a[1] + '</td><td>' + a[2] + '</td></tr>').join('');
@@ -2150,10 +2175,10 @@ if ($d) {
                 gender,
                 ds
             };
-            runAll()
+            runAll();
         }
 
-        $('f').onsubmit = e => {
+        $('f').onsubmit = async e => {
             e.preventDefault();
             try {
                 if (!config) throw Error('Select a saved domain first');
@@ -2161,22 +2186,41 @@ if ($d) {
                 submitted = Object.fromEntries([...controls].map(([k, get]) => [k, get()]));
                 const get = (mapping, keys, type) => {
                     const f = config.form_config.find(f => f.mapping === mapping) || config.form_config.find(f => keys.includes(f.key)) || config.form_config.find(f => f.type === type);
-                    return f ? submitted[f.key] : ''
+                    return f ? submitted[f.key] : '';
                 };
                 const name = get('person.name', ['name', 'full_name'], 'text') || 'Customer',
                     date = get('birth.date', ['dob', 'birth_date'], 'date'),
                     time = get('birth.time', ['birth_time', 'time'], 'time'),
                     place = get('birth.place', ['birth_place', 'place'], 'location');
                 if (!date || !time || !place) throw Error('Birth date, time and place are required.');
-                const ll = CITY[String(place).trim().toLowerCase()];
-                if (!ll) throw Error('Select a city from the suggestions.');
-                const [y, m, d] = date.split('-').map(Number), [hh, mm, ss = 0] = time.split(':').map(Number);
+
+                if (!selectedCoords) {
+                    $('err').textContent = 'Resolving birth place...';
+                    const results = await fetchLocations(String(place).trim());
+                    if (!results.length) throw Error('Select a valid city from the suggestions.');
+                    const [lon, lat] = results[0].geometry.coordinates;
+                    const details = getLocationDetails(results[0].properties);
+                    selectedCoords = {
+                        name: details.display || String(place).trim(),
+                        lat: Number(lat.toFixed(6)),
+                        lon: Number(lon.toFixed(6))
+                    };
+                }
+
+                submitted.birth_coordinates = {
+                    latitude: selectedCoords.lat,
+                    longitude: selectedCoords.lon
+                };
+
+                const [y, m, d] = date.split('-').map(Number),
+                    [hh, mm, ss = 0] = time.split(':').map(Number);
                 $('err').textContent = '';
-                render(compute(y, m, d, hh, mm, ss, 5.5, ...ll), name, place, date, time, submitted.gender || '');
+                render(compute(y, m, d, hh, mm, ss, 5.5, selectedCoords.lat, selectedCoords.lon), name, selectedCoords.name, date, time, submitted.gender || '');
             } catch (e) {
-                $('err').textContent = e.message
+                $('err').textContent = e.message;
             }
         };
+
         try {
             const saved = <?= json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
             if (saved) loadConfig(saved);
