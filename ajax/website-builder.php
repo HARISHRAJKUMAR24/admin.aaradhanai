@@ -28,6 +28,56 @@ function respond(array $data, int $status = 200): never
     exit;
 }
 
+function wbDeleteAssetFile(?string $relPath): void
+{
+    if (empty($relPath)) {
+        return;
+    }
+
+    $adminRoot = realpath(__DIR__ . '/..');
+    if (!$adminRoot) {
+        return;
+    }
+
+    $fullFile = $adminRoot . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, ltrim($relPath, '/\\'));
+
+    if (is_file($fullFile)) {
+        @unlink($fullFile);
+    }
+
+    $randomDir = dirname($fullFile);
+    if (is_dir($randomDir) && count(@scandir($randomDir) ?: []) === 2) {
+        @rmdir($randomDir);
+        $dateDir = dirname($randomDir);
+        if (is_dir($dateDir) && count(@scandir($dateDir) ?: []) === 2) {
+            @rmdir($dateDir);
+        }
+    }
+}
+
+function wbCleanupUnusedAsset(PDO $db, ?string $assetId): ?string
+{
+    if (empty($assetId) || !preg_match('/^[a-f0-9]{32}$/D', $assetId)) {
+        return null;
+    }
+
+    $checkStmt = $db->prepare("SELECT COUNT(*) FROM website_sections WHERE asset_id = ?");
+    $checkStmt->execute([$assetId]);
+
+    if ((int) $checkStmt->fetchColumn() > 0) {
+        return null;
+    }
+
+    $pathStmt = $db->prepare("SELECT file_name FROM website_assets WHERE id = ? LIMIT 1");
+    $pathStmt->execute([$assetId]);
+    $filePath = $pathStmt->fetchColumn() ?: null;
+
+    $delStmt = $db->prepare("DELETE FROM website_assets WHERE id = ?");
+    $delStmt->execute([$assetId]);
+
+    return $filePath;
+}
+
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
@@ -54,7 +104,7 @@ if (
     respond(['error' => 'Invalid security token.'], 403);
 }
 
-if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 4 * 1024 * 1024) {
+if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 6 * 1024 * 1024) {
     respond(['error' => 'Request is too large.'], 413);
 }
 
@@ -65,30 +115,33 @@ try {
     switch ($action) {
 
         // ======================================
-        // LOAD SECTIONS
+        // LOAD SECTIONS + LIVE PREVIEW DATA
         // ======================================
 
         case 'load':
 
             $stmt = $db->query("
-                SELECT *
-                FROM website_sections
-                ORDER BY sort_order ASC, created_at ASC, id ASC
+                SELECT s.*, a.file_name AS asset_path
+                FROM website_sections s
+                LEFT JOIN website_assets a ON a.id = s.asset_id
+                ORDER BY s.sort_order ASC, s.created_at ASC, s.id ASC
             ");
 
-            $sections = array_map(
-                'wbRowToSection',
-                $stmt->fetchAll(PDO::FETCH_ASSOC)
-            );
+            $sections = array_map(function (array $row): array {
+                $sec = wbRowToSection($row);
+                $sec['assetPath'] = $row['asset_path'] ?? null;
+                return $sec;
+            }, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
             respond([
                 'success' => true,
-                'sections' => $sections
+                'sections' => $sections,
+                'liveData' => wbFetchLiveData($db)
             ]);
 
-            // ======================================
-            // SAVE INDIVIDUAL SECTION
-            // ======================================
+        // ======================================
+        // SAVE INDIVIDUAL SECTION
+        // ======================================
 
         case 'save':
 
@@ -132,18 +185,21 @@ try {
                 ], 409);
             }
 
+            $assetPath = null;
+
             if ($section['asset'] !== null) {
 
                 $stmt = $db->prepare("
-                    SELECT id
+                    SELECT file_name
                     FROM website_assets
                     WHERE id = ?
                     FOR UPDATE
                 ");
 
                 $stmt->execute([$section['asset']]);
+                $assetPath = $stmt->fetchColumn();
 
-                if (!$stmt->fetchColumn()) {
+                if (!$assetPath) {
                     throw new InvalidArgumentException('Image not found.');
                 }
             }
@@ -234,35 +290,28 @@ try {
                 $newRevision = 1;
             }
 
-            // Remove replaced image only when unused.
-
             $oldAsset = $existing['asset_id'] ?? null;
+            $fileToDelete = null;
 
             if ($oldAsset && $oldAsset !== $section['asset']) {
-
-                $stmt = $db->prepare("
-                    DELETE FROM website_assets
-                    WHERE id = ?
-                    AND NOT EXISTS (
-                        SELECT 1
-                        FROM website_sections
-                        WHERE asset_id = ?
-                    )
-                ");
-
-                $stmt->execute([$oldAsset, $oldAsset]);
+                $fileToDelete = wbCleanupUnusedAsset($db, $oldAsset);
             }
 
             $db->commit();
 
+            if ($fileToDelete) {
+                wbDeleteAssetFile($fileToDelete);
+            }
+
             respond([
                 'success' => true,
-                'revision' => $newRevision
+                'revision' => $newRevision,
+                'assetPath' => $assetPath
             ]);
 
-            // ======================================
-            // DELETE SECTION
-            // ======================================
+        // ======================================
+        // DELETE SECTION
+        // ======================================
 
         case 'delete':
 
@@ -298,31 +347,23 @@ try {
 
             $stmt->execute([$id]);
 
+            $fileToDelete = null;
+
             if (!empty($row['asset_id'])) {
-
-                $stmt = $db->prepare("
-                    DELETE FROM website_assets
-                    WHERE id = ?
-                    AND NOT EXISTS (
-                        SELECT 1
-                        FROM website_sections
-                        WHERE asset_id = ?
-                    )
-                ");
-
-                $stmt->execute([
-                    $row['asset_id'],
-                    $row['asset_id']
-                ]);
+                $fileToDelete = wbCleanupUnusedAsset($db, $row['asset_id']);
             }
 
             $db->commit();
 
+            if ($fileToDelete) {
+                wbDeleteAssetFile($fileToDelete);
+            }
+
             respond(['success' => true]);
 
-            // ======================================
-            // REORDER SECTIONS
-            // ======================================
+        // ======================================
+        // REORDER SECTIONS
+        // ======================================
 
         case 'order':
 
@@ -377,9 +418,9 @@ try {
 
             respond(['success' => true]);
 
-            // ======================================
-            // SECURE IMAGE UPLOAD
-            // ======================================
+        // ======================================
+        // IMAGE UPLOAD + OVERRIDE OLD UNSAVED IMAGE
+        // ======================================
 
         case 'upload':
 
@@ -388,65 +429,58 @@ try {
             if (
                 !$file ||
                 $file['error'] !== UPLOAD_ERR_OK ||
-                !is_uploaded_file($file['tmp_name']) ||
-                $file['size'] > 3 * 1024 * 1024
+                !is_uploaded_file($file['tmp_name'])
             ) {
-                respond(['error' => 'Invalid image upload. Max 3 MB.'], 400);
+                respond(['error' => 'Invalid image upload.'], 400);
             }
 
-            $binary = file_get_contents($file['tmp_name']);
-
-            $info = @getimagesizefromstring($binary);
-
-            if (!$info) {
-                respond(['error' => 'Invalid image.'], 400);
+            if ($file['size'] > 3 * 1024 * 1024) {
+                respond(['error' => 'Image must be under 3 MB.'], 400);
             }
 
-            if (!in_array(
-                $info['mime'],
-                ['image/jpeg', 'image/png', 'image/webp'],
-                true
-            )) {
+            $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            $allowedExts = ['png', 'jpg', 'jpeg', 'webp'];
+
+            if (!in_array($ext, $allowedExts, true)) {
                 respond(['error' => 'Only JPG, PNG and WebP allowed.'], 400);
             }
 
-            if (
-                $info[0] > 4000 ||
-                $info[1] > 4000 ||
-                $info[0] * $info[1] > 8000000
-            ) {
-                respond(['error' => 'Image dimensions are too large.'], 400);
+            $info = @getimagesize($file['tmp_name']);
+            if (!$info) {
+                respond(['error' => 'Invalid image file.'], 400);
             }
 
-            $image = @imagecreatefromstring($binary);
+            $mimeMap = [
+                'jpg'  => 'image/jpeg',
+                'jpeg' => 'image/jpeg',
+                'png'  => 'image/png',
+                'webp' => 'image/webp'
+            ];
+            $mime = $mimeMap[$ext];
 
-            if (!$image) {
-                respond(['error' => 'Unable to decode image.'], 400);
+            $adminRoot = realpath(__DIR__ . '/..');
+            if (!$adminRoot) {
+                respond(['error' => 'Server path error.'], 500);
             }
 
-            imagepalettetotruecolor($image);
-            imagealphablending($image, false);
-            imagesavealpha($image, true);
+            $baseName = pathinfo($file['name'], PATHINFO_FILENAME);
+            $safeBase = preg_replace('/[^a-zA-Z0-9_-]+/', '-', $baseName);
+            $safeBase = trim($safeBase, '-') ?: 'section-image';
 
-            ob_start();
+            $dateFolder   = date('d-m-Y');
+            $randomFolder = (string) random_int(100000, 999999);
+            $relDir       = 'uploads/website/' . $dateFolder . '/' . $randomFolder;
+            $absDir       = $adminRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relDir);
 
-            $encoded = imagewebp($image, null, 85);
-
-            $webp = ob_get_clean();
-
-            imagedestroy($image);
-
-            if (!$encoded || !$webp || strlen($webp) > 3 * 1024 * 1024) {
-                respond(['error' => 'Unable to process image.'], 400);
+            if (!is_dir($absDir) && !mkdir($absDir, 0755, true) && !is_dir($absDir)) {
+                respond(['error' => 'Unable to create upload directory.'], 500);
             }
 
-            $usage = (int) $db->query("
-                SELECT COALESCE(SUM(file_size), 0)
-                FROM website_assets
-            ")->fetchColumn();
+            $finalFile = $safeBase . '.' . $ext;
+            $relPath   = $relDir . '/' . $finalFile;
 
-            if ($usage + strlen($webp) > 100 * 1024 * 1024) {
-                respond(['error' => 'Website image storage limit reached.'], 413);
+            if (!move_uploaded_file($file['tmp_name'], $absDir . DIRECTORY_SEPARATOR . $finalFile)) {
+                respond(['error' => 'Failed to save uploaded image.'], 500);
             }
 
             $id = bin2hex(random_bytes(16));
@@ -461,23 +495,31 @@ try {
                     height,
                     image,
                     created_by
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, '', ?)
             ");
 
             $stmt->execute([
                 $id,
-                $id . '.webp',
-                'image/webp',
-                strlen($webp),
-                $info[0],
-                $info[1],
-                $webp,
+                $relPath,
+                $mime,
+                (int) $file['size'],
+                (int) ($info[0] ?? 0),
+                (int) ($info[1] ?? 0),
                 $adminId
             ]);
 
+            $replaceAsset = $_POST['replace_asset'] ?? '';
+            if (is_string($replaceAsset) && $replaceAsset !== '') {
+                $oldFile = wbCleanupUnusedAsset($db, $replaceAsset);
+                if ($oldFile) {
+                    wbDeleteAssetFile($oldFile);
+                }
+            }
+
             respond([
                 'success' => true,
-                'id' => $id
+                'id' => $id,
+                'path' => $relPath
             ]);
 
         default:
@@ -490,7 +532,7 @@ try {
         $db->rollBack();
     }
 
-    respond(['error' => 'Invalid section configuration or request.'], 400);
+    respond(['error' => $e->getMessage() ?: 'Invalid section configuration or request.'], 400);
 } catch (Throwable $e) {
 
     if ($db->inTransaction()) {
@@ -500,6 +542,6 @@ try {
     error_log('Website Builder: ' . $e->getMessage());
 
     respond([
-        'error' => 'Server operation failed. Check server logs.'
+        'error' => 'Server error.'
     ], 500);
 }

@@ -31,7 +31,7 @@ if (
 }
 
 $stmt = $db->prepare("
-    SELECT image
+    SELECT file_name, mime_type
     FROM website_assets
     WHERE id = ?
     LIMIT 1
@@ -39,17 +39,29 @@ $stmt = $db->prepare("
 
 $stmt->execute([$id]);
 
-$image = $stmt->fetchColumn();
+$asset = $stmt->fetch(PDO::FETCH_ASSOC);
 
-if ($image === false) {
+if (!$asset || empty($asset['file_name'])) {
     http_response_code(404);
     exit;
 }
 
-header('Content-Type: image/webp');
+$adminRoot = realpath(__DIR__ . '/..');
+$relPath   = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, ltrim($asset['file_name'], '/\\'));
+$fullPath  = $adminRoot ? realpath($adminRoot . DIRECTORY_SEPARATOR . $relPath) : false;
+
+if (!$fullPath || !$adminRoot || strpos($fullPath, $adminRoot) !== 0 || !is_file($fullPath)) {
+    http_response_code(404);
+    exit;
+}
+
+$allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'];
+$mime = in_array($asset['mime_type'], $allowedMimes, true) ? $asset['mime_type'] : 'image/png';
+
+header('Content-Type: ' . $mime);
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: private, no-store');
-header('Content-Length: ' . strlen($image));
+header('Content-Length: ' . filesize($fullPath));
 
-echo $image;
+readfile($fullPath);
 exit;

@@ -60,7 +60,7 @@ function activeIcon($pages)
 
         <!-- Main Section -->
         <div>
-            
+
             <ul class="space-y-1">
                 <li>
                     <?php $isDashboard = ($currentPage === 'index' || $currentPage === ''); ?>
@@ -175,6 +175,20 @@ function activeIcon($pages)
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                         </svg>
                         <span>Revenue &amp; Payments</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="<?= ADMIN_URL ?>/website-settings"
+                        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition <?= activeMenu('website-settings') ?>">
+                        <svg class="w-4 h-4 <?= activeIcon('website-settings') ?> shrink-0"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.9"
+                            viewBox="0 0 24 24">
+                            <rect x="3" y="4" width="18" height="16" rx="2" stroke-linecap="round" stroke-linejoin="round" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9h18M9 9v11" />
+                        </svg>
+                        <span>Website Builder</span>
                     </a>
                 </li>
                 <li>
