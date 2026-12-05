@@ -28,6 +28,7 @@ define('DB_CHARSET', 'utf8mb4');
 // ==========================================
 
 define('AUTH_COOKIE_NAME', 'aaradhanai_admin_token');
+define('STAFF_COOKIE_NAME', 'aaradhanai_staff_token');
 define('CSRF_COOKIE_NAME', 'aaradhanai_csrf_token');
 
 define('TOKEN_LIFETIME_SECONDS', 60 * 60 * 2);
@@ -77,8 +78,7 @@ try {
         false
     ];
 
-    $db = new PDO(
-        $dsn,
+    $db = new PDO($dsn,
         DB_USER,
         DB_PASS,
         $options

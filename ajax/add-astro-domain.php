@@ -21,11 +21,19 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respond(405, 'Method not allowed.');
 }
 
-$admin = getAuthenticatedAdmin();
+// CHANGED: allow Super Admin and Staff (by page permission)
+$user = getAuthenticatedUser();
 
-if (!$admin) {
+if (!$user || empty($user['id'])) {
     respond(401, 'Please sign in again.');
 }
+
+if (!canAccessPage('add-astro-domain')) {
+    respond(403, 'You do not have permission to add Astro Domains.');
+}
+
+// Audit columns reference admin IDs. Staff actions use NULL.
+$adminId = isSuperAdmin() ? (int)$user['id'] : null;
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
@@ -559,7 +567,7 @@ try {
         'system_prompt' => $systemPrompt,
         'status' => (int)$status,
         'publish_status' => $publishStatus,
-        'created_by' => (int)$admin['id']
+        'created_by' => $adminId // CHANGED: NULL for staff
     ]);
 
     $id = $db->lastInsertId();

@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__ . '/config/autoload.php';
 requireAdminLogin();
-$admin = getAuthenticatedAdmin();
+// CHANGED: allow both Super Admin and Staff
+$admin = getAuthenticatedUser();
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);

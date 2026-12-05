@@ -2,7 +2,8 @@
 require_once __DIR__ . '/config/autoload.php';
 requireAdminLogin();
 
-$admin = getAuthenticatedAdmin();
+// CHANGED: allow both Super Admin and Staff
+$admin = getAuthenticatedUser();
 
 // ==========================================
 // FETCH ASTRO DOMAINS FROM DATABASE

@@ -1,24 +1,37 @@
 <?php
 
-declare(strict_types=1);
-
 require_once __DIR__ . '/../config/autoload.php';
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+// ======================================
+// ADMIN & STAFF AUTHENTICATION
+// ======================================
 
-$admin = getAuthenticatedAdmin();
+$user = getAuthenticatedUser();
 
-if (!$admin || empty($admin['id'])) {
+if (!$user || empty($user['id'])) {
     http_response_code(401);
     exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+// FIXED: slug now matches website-builder.php
+if (!isSuperAdmin() && !canAccessPage('website-builder')) {
+    http_response_code(403);
+    exit;
+}
+
+// ======================================
+// REQUEST METHOD
+// ======================================
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+    header('Allow: GET');
     http_response_code(405);
     exit;
 }
+
+// ======================================
+// VALIDATE IMAGE ID
+// ======================================
 
 $id = $_GET['id'] ?? '';
 
@@ -30,38 +43,104 @@ if (
     exit;
 }
 
-$stmt = $db->prepare("
-    SELECT file_name, mime_type
-    FROM website_assets
-    WHERE id = ?
-    LIMIT 1
-");
+try {
 
-$stmt->execute([$id]);
+    // Get image from database
 
-$asset = $stmt->fetch(PDO::FETCH_ASSOC);
+    $stmt = $db->prepare("
+        SELECT file_name, mime_type
+        FROM website_assets
+        WHERE id = ?
+        LIMIT 1
+    ");
 
-if (!$asset || empty($asset['file_name'])) {
-    http_response_code(404);
+    $stmt->execute([$id]);
+
+    $asset = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$asset || empty($asset['file_name'])) {
+        http_response_code(404);
+        exit;
+    }
+
+    // ======================================
+    // SECURE IMAGE PATH
+    // ======================================
+
+    $adminRoot = realpath(__DIR__ . '/..');
+
+    $uploadRoot = realpath(
+        __DIR__ . '/../uploads/website'
+    );
+
+    if (!$adminRoot || !$uploadRoot) {
+        http_response_code(404);
+        exit;
+    }
+
+    $relPath = str_replace(
+        ['/', '\\'],
+        DIRECTORY_SEPARATOR,
+        ltrim($asset['file_name'], '/\\')
+    );
+
+    $fullPath = realpath(
+        $adminRoot .
+        DIRECTORY_SEPARATOR .
+        $relPath
+    );
+
+    if (
+        !$fullPath ||
+        !is_file($fullPath) ||
+        !is_readable($fullPath) ||
+        strpos(
+            $fullPath,
+            $uploadRoot . DIRECTORY_SEPARATOR
+        ) !== 0
+    ) {
+        http_response_code(404);
+        exit;
+    }
+
+    // ======================================
+    // VALIDATE IMAGE MIME TYPE
+    // ======================================
+
+    $allowedMimes = [
+        'image/jpeg',
+        'image/png',
+        'image/webp'
+    ];
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+
+    $mime = $finfo->file($fullPath);
+
+    if (!in_array($mime, $allowedMimes, true)) {
+        http_response_code(415);
+        exit;
+    }
+
+    // ======================================
+    // SEND IMAGE
+    // ======================================
+
+    header('Content-Type: ' . $mime);
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, no-store');
+    header('Content-Length: ' . filesize($fullPath));
+
+    readfile($fullPath);
+
+    exit;
+
+} catch (Throwable $e) {
+
+    error_log(
+        'Website Image Error: ' . $e->getMessage()
+    );
+
+    http_response_code(500);
     exit;
 }
-
-$adminRoot = realpath(__DIR__ . '/..');
-$relPath   = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, ltrim($asset['file_name'], '/\\'));
-$fullPath  = $adminRoot ? realpath($adminRoot . DIRECTORY_SEPARATOR . $relPath) : false;
-
-if (!$fullPath || !$adminRoot || strpos($fullPath, $adminRoot) !== 0 || !is_file($fullPath)) {
-    http_response_code(404);
-    exit;
-}
-
-$allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'];
-$mime = in_array($asset['mime_type'], $allowedMimes, true) ? $asset['mime_type'] : 'image/png';
-
-header('Content-Type: ' . $mime);
-header('X-Content-Type-Options: nosniff');
-header('Cache-Control: private, no-store');
-header('Content-Length: ' . filesize($fullPath));
-
-readfile($fullPath);
-exit;

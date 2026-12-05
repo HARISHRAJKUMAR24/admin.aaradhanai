@@ -9,10 +9,17 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$admin = getAuthenticatedAdmin();
-if (!$admin) {
+// CHANGED: allow Super Admin and Staff (by page permission)
+$user = getAuthenticatedUser();
+if (!$user || empty($user['id'])) {
     http_response_code(401);
     echo json_encode(['success' => false, 'message' => 'Session expired. Please sign in again.']);
+    exit;
+}
+
+if (!canAccessPage('settings')) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'You do not have permission to change settings.']);
     exit;
 }
 

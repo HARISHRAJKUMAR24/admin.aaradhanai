@@ -4,11 +4,15 @@ require_once __DIR__ . '/config/autoload.php';
 
 requireAdminLogin();
 
-$admin = getAuthenticatedAdmin();
+$user = getAuthenticatedUser();
+
+// Start session for Website Builder CSRF
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
+
+// Generate security token
 
 $_SESSION['website_csrf'] ??= bin2hex(random_bytes(32));
 
@@ -18,7 +22,7 @@ $url = rtrim(ADMIN_URL, '/');
 
 $escape = static fn($value) => htmlspecialchars(
     (string) $value,
-    ENT_QUOTES,
+    ENT_QUOTES | ENT_SUBSTITUTE,
     'UTF-8'
 );
 
@@ -28,6 +32,8 @@ $version = static function (string $file): int {
 };
 
 ?>
+
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -84,14 +90,18 @@ $version = static function (string $file): int {
 
                     <button id="wbUndo" type="button" class="wb-btn wb-icon"
                         title="Undo" aria-label="Undo">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6" />
-                            <path d="M21 17a9 9 0 00-15-6.7L3 13" /></svg>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 7v6h6" />
+                            <path d="M21 17a9 9 0 00-15-6.7L3 13" />
+                        </svg>
                     </button>
 
                     <button id="wbRedo" type="button" class="wb-btn wb-icon"
                         title="Redo" aria-label="Redo">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6" />
-                            <path d="M3 17a9 9 0 0115-6.7L21 13" /></svg>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 7v6h-6" />
+                            <path d="M3 17a9 9 0 0115-6.7L21 13" />
+                        </svg>
                     </button>
 
                     <button id="wbImport" type="button" class="wb-btn">
