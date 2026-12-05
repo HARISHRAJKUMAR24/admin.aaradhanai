@@ -16,9 +16,8 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
 <head>
     <!-- Header Call all links in that Header -->
     <?php include_once './includes/header.php'; ?>
-<title><?= getPageTitle('Settings') ?></title>
+    <title><?= getPageTitle('Settings') ?></title>
     <style>
-
         /* Tabs & Panels */
         .st-tab.active {
             background-color: #b45309;
@@ -104,17 +103,13 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebarOverlay" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden"></div>
 
-    <!-- =====================================================================
-       LEFT SIDEBAR NAVIGATION (Fixed Height, Independent Vertical Scroll)
-  ====================================================================== -->
+    <!-- LEFT SIDEBAR NAVIGATION -->
     <?php include_once './includes/sidebar.php'; ?>
 
-    <!-- =====================================================================
-       RIGHT SIDE: INDEPENDENTLY SCROLLABLE MAIN CONTENT AREA
-  ====================================================================== -->
+    <!-- RIGHT SIDE: INDEPENDENTLY SCROLLABLE MAIN CONTENT AREA -->
     <div class="flex-1 h-screen flex flex-col min-w-0 overflow-hidden">
 
-        <!-- Top Header Bar (Fixed at top of Right Pane) -->
+        <!-- Top Header Bar -->
         <?php include_once './includes/topbar.php'; ?>
 
         <!-- Scrollable Main Content -->
@@ -126,7 +121,6 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                     <h1 class="font-temple text-2xl sm:text-[28px] font-bold text-stone-900">
                         Website &amp; Astro Settings
                     </h1>
-
                 </div>
 
                 <!-- Navigation Tabs: 1. General | 2. Branding | 3. Payment | 4. Tax & GST -->
@@ -191,18 +185,6 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                         maxlength="150" required
                                         placeholder="AARADHANAI"
                                         class="w-full h-11 rounded-xl border border-stone-200 bg-[#fcfbf9] px-3.5 text-sm text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20">
-                                </div>
-
-                                <div class="md:col-span-2">
-                                    <label for="header_top_content" class="block text-xs font-bold text-stone-700 mb-1.5">
-                                        Header Top Devotional Announcement
-                                    </label>
-                                    <input type="text" name="header_top_content" id="header_top_content"
-                                        value="<?php echo htmlspecialchars($settings['header_top_content'] ?? ''); ?>"
-                                        maxlength="255"
-                                        placeholder="Eg: ॐ சரவணபவ • Free Jathagam Consultation on Krithigai Days!"
-                                        class="w-full h-11 rounded-xl border border-stone-200 bg-[#fcfbf9] px-3.5 text-sm text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20">
-                                    
                                 </div>
 
                                 <div>
@@ -274,7 +256,6 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                 </div>
                                 <div>
                                     <h3 class="text-base font-bold text-stone-900">Site Logo &amp; Favicon</h3>
-                                    
                                 </div>
                             </div>
 
@@ -377,7 +358,6 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                 </div>
                                 <div>
                                     <h3 class="text-base font-bold text-stone-900">Payment Gateway (Razorpay &amp; UPI)</h3>
-                                  
                                 </div>
                             </div>
 
@@ -391,7 +371,6 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                         placeholder="rzp_live_xxxxxxxxxxxxx"
                                         maxlength="255" autocomplete="off" spellcheck="false"
                                         class="w-full h-11 rounded-xl border border-stone-200 bg-[#fcfbf9] px-3.5 text-sm text-stone-900 font-mono focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20">
-                                   
                                 </div>
 
                                 <div>
@@ -415,7 +394,6 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                             </svg>
                                         </button>
                                     </div>
-                                    
                                 </div>
 
                                 <div class="md:col-span-2">
@@ -427,7 +405,6 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                         placeholder="aaradhanai@okhdfcbank"
                                         maxlength="255" autocomplete="off" spellcheck="false"
                                         class="w-full h-11 rounded-xl border border-stone-200 bg-[#fcfbf9] px-3.5 text-sm text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20">
-                                   
                                 </div>
                             </div>
                         </div>
@@ -446,7 +423,6 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                 </div>
                                 <div>
                                     <h3 class="text-base font-bold text-stone-900">Tax &amp; GST Compliance</h3>
-                                 
                                 </div>
                             </div>
 
@@ -482,7 +458,6 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                                     <?php echo ($settings['tax_type'] ?? 'exclusive') === 'exclusive' ? 'checked' : ''; ?>>
                                                 <div class="p-4 rounded-xl border border-stone-200 bg-[#fcfbf9] peer-checked:border-amber-600 peer-checked:bg-amber-50/50 transition">
                                                     <p class="text-xs font-bold text-stone-900">Exclusive GST</p>
-                                                   
                                                 </div>
                                             </label>
 

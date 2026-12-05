@@ -17,13 +17,12 @@ if (!$admin) {
 }
 
 // Collect & sanitize fields
-$siteName         = trim($_POST['site_name'] ?? '');
-$headerTopContent = trim($_POST['header_top_content'] ?? '');
-$mobileNumber     = trim($_POST['mobile_number'] ?? '');
-$emailAddress     = trim($_POST['email_address'] ?? '');
-$address          = trim($_POST['address'] ?? '');
-$currency         = trim($_POST['currency'] ?? '₹') ?: '₹';
-$currencyCode     = strtoupper(trim($_POST['currency_code'] ?? 'INR') ?: 'INR');
+$siteName     = trim($_POST['site_name'] ?? '');
+$mobileNumber = trim($_POST['mobile_number'] ?? '');
+$emailAddress = trim($_POST['email_address'] ?? '');
+$address      = trim($_POST['address'] ?? '');
+$currency     = trim($_POST['currency'] ?? '₹') ?: '₹';
+$currencyCode = strtoupper(trim($_POST['currency_code'] ?? 'INR') ?: 'INR');
 
 $razorpayKeyId     = trim($_POST['razorpay_key_id'] ?? '');
 $razorpayKeySecret = trim($_POST['razorpay_key_secret'] ?? '');
@@ -182,7 +181,6 @@ try {
     $sql = "
         UPDATE `admin_settings` SET
             `site_name` = :site_name,
-            `header_top_content` = :header_top_content,
             `mobile_number` = :mobile_number,
             `email_address` = :email_address,
             `address` = :address,
@@ -203,7 +201,6 @@ try {
     $updateStmt = $db->prepare($sql);
     $updateStmt->execute([
         'site_name'           => $siteName,
-        'header_top_content'  => $headerTopContent !== '' ? $headerTopContent : null,
         'mobile_number'       => $mobileNumber !== '' ? $mobileNumber : null,
         'email_address'       => $emailAddress !== '' ? $emailAddress : null,
         'address'             => $address !== '' ? $address : null,
