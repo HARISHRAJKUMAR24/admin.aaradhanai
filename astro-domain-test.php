@@ -540,6 +540,12 @@ if (
         $v['current_date'] = $now->format('Y-m-d');
         $v['current_time'] = $now->format('H:i:s');
         $v['language']     = $language;
+        if (!is_array($v['form_data'] ?? null)) {
+            throw new InvalidArgumentException('Invalid form data.');
+        }
+        if (($v['form_data']['birth_time_mode'] ?? '') === 'approximate') {
+            $v['calculated_data'] = 'No exact birth chart available; approximate birth time only.';
+        }
 
         // ==================================
         // DECRYPT SAVED API KEY
@@ -576,6 +582,9 @@ if (
             '{{current_time}}'    => $v['current_time']
         ];
 
+        foreach (['name', 'gender', 'birth_date', 'birth_place', 'birth_time'] as $field) {
+            $variables['{{' . $field . '}}'] = 'See form_data.' . $field . ' in supplied user data.';
+        }
         $systemPrompt = strtr(
             $systemPrompt,
             $variables
@@ -1279,6 +1288,108 @@ if ($d) {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
             }
         }
+
+        #wizardProgress {
+            text-align: center;
+            margin: 24px 0;
+            color: #92400e
+        }
+
+        #wizardBar {
+            height: 100%;
+            background: linear-gradient(90deg, #e8b65d, #b45309);
+            transition: width .3s
+        }
+
+        #dynamicFields.wizard {
+            max-width: 720px;
+            margin: 20px auto;
+            grid-template-columns: 1fr
+        }
+
+        .wizard>div>label {
+            font-size: clamp(20px, 4vw, 32px);
+            text-align: center;
+            margin: 15px 0 24px
+        }
+
+        .choice-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px
+        }
+
+        .choice-card {
+            position: relative;
+            border: 1px solid #e7d5b7;
+            border-radius: 16px;
+            padding: 18px;
+            text-align: center;
+            background: white;
+            cursor: pointer
+        }
+
+        .choice-card:has(input:checked) {
+            border-color: #b45309;
+            background: #fff3dd;
+            box-shadow: 0 4px 18px #b4530915
+        }
+
+        .choice-card input {
+            position: absolute;
+            top: 8px;
+            left: 8px
+        }
+
+        .choice-icon {
+            display: block;
+            font-size: 28px;
+            background: #ffce80;
+            border-radius: 50%;
+            width: 52px;
+            height: 52px;
+            line-height: 52px;
+            margin: 0 auto 10px
+        }
+
+        .time-row>* {
+            flex: 1;
+            min-width: 0;
+            width: 100% !important
+        }
+
+        .approx-box {
+            background: #fff7e8;
+            padding: 14px;
+            border-radius: 16px;
+            margin-top: 12px
+        }
+
+        .form .row {
+            justify-content: center
+        }
+
+        .form .btn {
+            border-radius: 30px;
+            min-width: 110px
+        }
+
+        @media(max-width:420px) {
+            .choice-grid {
+                grid-template-columns: 1fr
+            }
+
+            .choice-card {
+                padding: 12px
+            }
+        }
+
+        @media(prefers-reduced-motion:reduce) {
+            * {
+                transition: none !important;
+                animation: none !important
+            }
+        }
     </style>
 </head>
 
@@ -1289,13 +1400,19 @@ if ($d) {
     <main class="wrap">
         <section class="panel form">
             <h2>Horoscope Test</h2>
-            <form id="f">
+            <form id="f" novalidate>
                 <div id="domainSelect"><label>Choose saved domain<select name="id" onchange="location.search='id='+encodeURIComponent(this.value)"><?php foreach ($domains as $row): ?><option value="<?= (int)$row['id'] ?>" <?= $id == (int)$row['id'] ? 'selected' : '' ?>><?= htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8') ?></option><?php endforeach ?></select></label></div>
                 <p id="configStatus"></p>
                 <h2 id="domainTitle"></h2>
                 <p id="domainDesc"></p>
-                <div class="grid" id="dynamicFields"></div><label>Report language<select id="lang"></select></label>
-                <div class="row"><button class="btn" id="generate" type="submit">Generate Prediction</button><span class="note">Test only · approximate sidereal calculations · IST</span></div>
+                <label>Report / Form language<select id="lang"></select></label>
+                <div id="wizardProgress" hidden><strong id="wizardPercent"></strong>
+                    <div class="pb">
+                        <div id="wizardBar"></div>
+                    </div>
+                </div>
+                <div class="grid" id="dynamicFields"></div>
+                <div class="row"><button class="btn s" type="button" id="wizardBack" hidden>Back</button><button class="btn" type="button" id="wizardNext" hidden>Next</button><button class="btn" id="generate" type="submit">Generate Prediction</button><span class="note">Test only · approximate sidereal calculations · IST</span></div>
                 <div class="err" id="err"></div>
             </form>
         </section>
@@ -1913,117 +2030,212 @@ if ($d) {
             selectedCoords = null;
         const controls = new Map();
 
+        let step = 0,
+            fields = [],
+            wizard = false,
+            approximateRun = false;
+        const words = {
+            en: ['Back', 'Next', 'Generate Prediction', 'Completed', "I don’t know the exact time", 'Select approximate birth time', 'Early Morning', 'Morning', 'Noon', 'Evening', 'Night', 'Midnight', 'Please complete this field.'],
+            ta: ['பின்', 'அடுத்து', 'பலன்களைப் பெறுங்கள்', 'நிறைவடைந்தது', 'சரியான நேரம் தெரியவில்லை', 'தோராயமான நேரத்தை தேர்வு செய்யவும்', 'அதிகாலை', 'காலை', 'நண்பகல்', 'மாலை', 'இரவு', 'நள்ளிரவு', 'இந்த விவரத்தை உள்ளிடவும்.'],
+            ml: ['പിന്നോട്ട്', 'അടുത്തത്', 'ഫലം നേടുക', 'പൂർത്തിയായി', 'കൃത്യമായ സമയം അറിയില്ല', 'ഏകദേശ സമയം തിരഞ്ഞെടുക്കുക', 'പുലർച്ചെ', 'രാവിലെ', 'ഉച്ച', 'വൈകുന്നേരം', 'രാത്രി', 'അർദ്ധരാത്രി', 'ഈ വിവരം നൽകുക.']
+        };
+        const periods = ['00:00–05:59', '06:00–11:59', '12:00–13:59', '14:00–18:59', '19:00–23:59', 'Around 00:00'];
+        const tr = () => words[$('lang').value] || words.en;
+
+        function updateStep() {
+            fields.forEach((f, i) => f.w.hidden = wizard && i !== step);
+            $('wizardProgress').hidden = !wizard;
+            const pct = step === 0 ? 0 : Number(fields[step - 1]?.f.progress ?? Math.round(step / Math.max(fields.length, 1) * 100));
+            $('wizardPercent').textContent = Math.max(0, Math.min(100, pct)) + '% ' + tr()[3];
+            $('wizardBar').style.width = Math.max(0, Math.min(100, pct)) + '%';
+            $('wizardBack').hidden = !wizard || step === 0;
+            $('wizardNext').hidden = !wizard || step >= fields.length - 1;
+            $('generate').hidden = wizard && step < fields.length - 1;
+            $('wizardBack').textContent = tr()[0];
+            $('wizardNext').textContent = tr()[1];
+            $('generate').textContent = $('lang').value === 'en' ? (config.design_config?.buttonText || tr()[2]) : tr()[2];
+        }
+
+        function validField(item) {
+            const {
+                f,
+                w
+            } = item;
+            if (f.disabled) return true;
+            const v = controls.get(f.key)?.();
+            if (f.required && (v == null || v === '' || v === false || (Array.isArray(v) && !v.length))) return false;
+            return [...w.querySelectorAll('input,select,textarea')].every(n => n.disabled || n.checkValidity());
+        }
+        $('wizardNext').onclick = () => {
+            if (!validField(fields[step])) {
+                $('err').textContent = tr()[12];
+                return;
+            }
+            $('err').textContent = '';
+            step++;
+            updateStep();
+        };
+        $('wizardBack').onclick = () => {
+            step = Math.max(0, step - 1);
+            updateStep();
+        };
+
         function loadConfig(x) {
-            if (!Array.isArray(x.form_config) || !Array.isArray(x.topics_config) || !x.topics_config.length || !(x.system_prompt || x.prompt_config?.system_prompt)) throw Error('Invalid Astro Domain configuration.');
-            if (ab) ab.abort();
+            if (!Array.isArray(x.form_config) || !Array.isArray(x.topics_config)) throw Error('Invalid configuration');
             config = x;
-            SYS = x.system_prompt || x.prompt_config.system_prompt;
+            const d = x.design_config || {};
+            wizard = !!d.wizard;
+            step = 0;
             controls.clear();
+            fields = [];
             selectedCoords = null;
-            $('dynamicFields').replaceChildren();
-            $('report').style.display = 'none';
             $('domainTitle').textContent = x.general?.name || 'Astro Domain';
-            $('reportDomain').textContent = x.general?.name || 'Vedic Horoscope';
+            $('reportDomain').textContent = $('domainTitle').textContent;
             $('domainDesc').textContent = x.general?.short_description || '';
             $('configStatus').textContent = 'Configuration loaded';
-            const d = x.design_config || {};
-            $('generate').textContent = d.buttonText || 'Generate Prediction';
-            $('generate').style.backgroundColor = d.color || '#92400e';
-            Object.assign($('dynamicFields').style, {
-                background: d.background || '',
-                color: d.textColor || '',
-                fontFamily: d.fontFamily || 'Arial',
-                fontSize: (d.fontSize || 14) + 'px',
-                gap: (d.gap || 16) + 'px',
-                padding: (d.padding || 0) + 'px'
-            });
+            const root = $('dynamicFields');
+            root.replaceChildren();
+            root.classList.toggle('wizard', wizard);
+            root.style.backgroundColor = d.background || '';
+            root.style.color = d.textColor || '';
+            root.style.gap = (Number(d.gap) || 16) + 'px';
+            $('lang').replaceChildren();
+            for (const code of x.general?.languages || ['en']) $('lang').add(new Option(({
+                en: 'English',
+                ta: 'தமிழ்',
+                ml: 'മലയാളം'
+            })[code] || code, code));
+            if ([...$('lang').options].some(o => o.value === d.previewLanguage)) $('lang').value = d.previewLanguage;
             for (const f of x.form_config) {
-                const w = document.createElement('div');
-                w.style.gridColumn = Number(f.width) > 1 ? '1 / -1' : '';
-                const l = document.createElement('label');
-                l.textContent = f.label;
+                if (['heading', 'description', 'divider', 'button'].includes(f.type)) continue;
+                if (['file', 'image'].includes(f.type)) throw Error('File fields are not supported in this test.');
+                const w = document.createElement('div'),
+                    l = document.createElement('label');
                 w.append(l);
-                $('dynamicFields').append(w);
-                if (['heading', 'description', 'divider'].includes(f.type)) continue;
-                if (f.type === 'button') {
-                    $('generate').textContent = f.label;
-                    continue;
-                }
+                root.append(w);
+                w.style.gridColumn = Number(f.width) > 1 ? '1 / -1' : '';
+                const translations = () => f.translations?.[$('lang').value] || {};
+                const updates = [];
                 let n;
                 const opts = (f.options || []).map(o => typeof o === 'string' ? o : o.value);
-                if (f.type === 'time' && f.format === '12') {
-                    const r = document.createElement('div');
-                    r.className = 'time-row';
-                    const hh = document.createElement('input'),
-                        mm = document.createElement('input'),
-                        ap = document.createElement('select');
-                    for (const [v, min, max, ph] of [
-                            [hh, 1, 12, 'HH'],
-                            [mm, 0, 59, 'MM']
-                        ]) {
-                        v.type = 'number';
-                        v.min = min;
-                        v.max = max;
-                        v.placeholder = ph;
-                        v.required = !!f.required;
-                        r.append(v);
-                    }
-                    for (const v of ['AM', 'PM']) ap.add(new Option(v, v));
-                    r.append(ap);
-                    w.append(r);
-                    controls.set(f.key, () => hh.value && mm.value ? String(Number(hh.value) % 12 + (ap.value === 'PM' ? 12 : 0)).padStart(2, '0') + ':' + mm.value.padStart(2, '0') : '');
-                    continue;
-                }
-                if (f.type === 'radio' && f.choiceStyle !== 'dropdown') {
+                const optionLabel = (o, i) => translations().options?.[i] || o;
+                if (f.type === 'time' && f.approximate) {
+                    const exact = document.createElement('input');
+                    exact.type = 'time';
+                    exact.required = !!f.required;
+                    w.append(exact);
+                    const check = document.createElement('input');
+                    check.type = 'checkbox';
+                    const cl = document.createElement('label'),
+                        ct = document.createTextNode('');
+                    cl.append(check, ct);
+                    w.append(cl);
+                    const box = document.createElement('div');
+                    box.className = 'approx-box';
+                    box.hidden = true;
+                    const title = document.createElement('strong');
+                    box.append(title);
                     const row = document.createElement('div');
-                    row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
-                    for (const o of opts) {
+                    row.className = 'choice-grid';
+                    box.append(row);
+                    w.append(box);
+                    periods.forEach((p, i) => {
                         const lab = document.createElement('label'),
-                            r = document.createElement('input');
+                            r = document.createElement('input'),
+                            t = document.createElement('span');
+                        lab.className = 'choice-card';
                         r.type = 'radio';
-                        r.name = 'choice_' + f.id;
+                        r.name = 'period_' + fields.length;
+                        r.value = p;
+                        r.disabled = true;
+                        lab.append(r, t);
+                        row.append(lab);
+                        updates.push(() => t.textContent = tr()[6 + i] + ' · ' + p);
+                    });
+                    check.onchange = () => {
+                        exact.hidden = check.checked;
+                        exact.disabled = check.checked || !!f.disabled;
+                        box.hidden = !check.checked;
+                        row.querySelectorAll('input').forEach(r => r.disabled = !check.checked || !!f.disabled);
+                    };
+                    exact.disabled = check.disabled = !!f.disabled;
+                    updates.push(() => {
+                        ct.textContent = ' ' + tr()[4];
+                        title.textContent = tr()[5];
+                    });
+                    controls.set(f.key, () => check.checked ? (row.querySelector(':checked')?.value ? 'approximate: ' + row.querySelector(':checked').value : '') : exact.value);
+                } else if (f.type === 'radio' && f.choiceStyle !== 'dropdown') {
+                    const row = document.createElement('div');
+                    row.className = 'choice-grid';
+                    w.append(row);
+                    opts.forEach((o, i) => {
+                        const lab = document.createElement('label'),
+                            r = document.createElement('input'),
+                            t = document.createElement('span');
+                        lab.className = 'choice-card';
+                        r.type = 'radio';
+                        r.name = 'choice_' + fields.length;
                         r.value = o;
                         r.required = !!f.required;
-                        r.style.width = 'auto';
-                        lab.style.cssText = 'border:1px solid #eadfce;padding:8px;border-radius:8px';
-                        lab.append(r, document.createTextNode(' ' + o));
+                        r.disabled = !!f.disabled;
+                        r.checked = o === f.default;
+                        lab.append(r);
+                        if (f.iconCards) {
+                            const icon = document.createElement('span');
+                            icon.className = 'choice-icon';
+                            icon.textContent = ({
+                                male: '♂',
+                                female: '♀'
+                            })[String(o).toLowerCase()] || '✦';
+                            lab.append(icon);
+                        }
+                        lab.append(t);
                         row.append(lab);
-                    }
-                    w.append(row);
-                    controls.set(f.key, () => row.querySelector(':checked')?.value || '');
-                    continue;
-                }
-                if (['select', 'radio', 'multiselect'].includes(f.type)) {
-                    n = document.createElement('select');
-                    if (f.type === 'multiselect') n.multiple = true;
-                    else n.add(new Option('Select', ''));
-                    opts.forEach(o => n.add(new Option(o, o)));
-                } else if (f.type === 'textarea') n = document.createElement('textarea');
-                else {
-                    n = document.createElement('input');
-                    n.type = ['date', 'time', 'number', 'email', 'tel', 'password', 'range', 'checkbox'].includes(f.type) ? f.type : 'text';
-                    if (f.type === 'file' || f.type === 'image') throw Error('File fields are not supported in this test.');
-                }
-                n.required = !!f.required;
-                n.disabled = !!f.disabled;
-                n.readOnly = !!f.readonly;
-                n.placeholder = f.placeholder || (f.type === 'location' ? 'Search birth city (e.g. Thanjavur, Chennai, London)' : '');
-                n.value = f.default || '';
-                w.append(n);
-
-                if (f.type === 'location') {
-                    attachLocationAutocomplete(n, coords => {
-                        selectedCoords = coords;
+                        updates.push(() => t.textContent = optionLabel(o, i));
                     });
+                    controls.set(f.key, () => row.querySelector(':checked')?.value || '');
+                } else {
+                    if (['select', 'radio', 'multiselect'].includes(f.type)) {
+                        n = document.createElement('select');
+                        n.multiple = f.type === 'multiselect';
+                        if (!n.multiple) n.add(new Option('—', ''));
+                        opts.forEach((o, i) => {
+                            const op = new Option(o, o);
+                            n.add(op);
+                            updates.push(() => op.textContent = optionLabel(o, i));
+                        });
+                    } else if (f.type === 'textarea') n = document.createElement('textarea');
+                    else {
+                        n = document.createElement('input');
+                        n.type = ['date', 'time', 'number', 'email', 'tel', 'password', 'range', 'checkbox'].includes(f.type) ? f.type : 'text';
+                    }
+                    n.required = !!f.required;
+                    n.disabled = !!f.disabled;
+                    n.readOnly = !!f.readonly;
+                    n.value = f.default || '';
+                    w.append(n);
+                    if (f.type === 'location') attachLocationAutocomplete(n, c => selectedCoords = c);
+                    updates.push(() => n.placeholder = translations().placeholder || f.placeholder || '');
+                    controls.set(f.key, () => n.disabled ? undefined : n.multiple ? [...n.selectedOptions].map(o => o.value) : n.type === 'checkbox' ? n.checked : n.value);
                 }
-
-                controls.set(f.key, () => n.disabled ? undefined : n.multiple ? Array.from(n.selectedOptions, o => o.value) : n.type === 'checkbox' ? n.checked : n.value);
+                const help = document.createElement('p');
+                help.className = 'note';
+                w.append(help);
+                updates.push(() => {
+                    l.textContent = translations().label || f.label || f.key;
+                    help.textContent = translations().help || f.help || '';
+                });
+                fields.push({
+                    f,
+                    w,
+                    updates
+                });
             }
-            $('lang').replaceChildren();
-            const names = new Intl.DisplayNames(['en'], {
-                type: 'language'
-            });
-            for (const code of x.general?.languages || [x.general?.language || 'ta']) $('lang').add(new Option(names.of(code), code));
+            $('lang').onchange = () => {
+                fields.forEach(i => i.updates.forEach(fn => fn()));
+                updateStep();
+            };
+            $('lang').onchange();
         }
 
         function sections() {
@@ -2074,7 +2286,7 @@ if ($d) {
             $('lb').style.width = '0%';
             const active = ds.find(d => A.now >= d.st && A.now < d.en);
             const bh = active && bhuktis(active).find(b => A.now >= b.st && A.now < b.en);
-            const facts = A.ctx + '\nDetected rules: ' + JSON.stringify(A.y) + '\nCurrent date (IST): ' + fd(A.now) + '\nCurrent Saturn sign: ' + RAE[Math.floor(sidLon('Saturn', A.now) / 30)] + '\nCurrent dasha: ' + (active ? PT[active.L] + ' ' + fd(active.st) + ' to ' + fd(active.en) : 'Unavailable') + '\nCurrent bhukti: ' + (bh ? PT[bh.L] + ' ' + fd(bh.st) + ' to ' + fd(bh.en) : 'Unavailable') + '\nOnly Saturn transit is calculated; other transit dates are unavailable.';
+            const facts = approximateRun ? 'No chart calculated: exact birth time unavailable. Do not infer chart positions.' : A.ctx + '\nDetected rules: ' + JSON.stringify(A.y) + '\nCurrent date (IST): ' + fd(A.now) + '\nCurrent Saturn sign: ' + RAE[Math.floor(sidLon('Saturn', A.now) / 30)] + '\nCurrent dasha: ' + (active ? PT[active.L] + ' ' + fd(active.st) + ' to ' + fd(active.en) : 'Unavailable') + '\nCurrent bhukti: ' + (bh ? PT[bh.L] + ' ' + fd(bh.st) + ' to ' + fd(bh.en) : 'Unavailable') + '\nOnly Saturn transit is calculated; other transit dates are unavailable.';
             try {
                 for (let i = 0; i < S.length; i++) {
                     if (sig.aborted) break;
@@ -2090,7 +2302,7 @@ if ($d) {
                     try {
                         const data = submitted;
                         const vars = {
-                            form_data: JSON.stringify(data),
+                            form_data: data,
                             calculated_data: facts,
                             selected_topic: S[i][0],
                             current_date: fd(A.now),
@@ -2182,6 +2394,16 @@ if ($d) {
             e.preventDefault();
             try {
                 if (!config) throw Error('Select a saved domain first');
+                if (wizard && step < fields.length - 1) {
+                    $('wizardNext').click();
+                    return;
+                }
+                const invalid = fields.findIndex(i => !validField(i));
+                if (invalid >= 0) {
+                    step = invalid;
+                    updateStep();
+                    throw Error(tr()[12]);
+                }
                 if (ab) ab.abort();
                 submitted = Object.fromEntries([...controls].map(([k, get]) => [k, get()]));
                 const get = (mapping, keys, type) => {
@@ -2193,6 +2415,27 @@ if ($d) {
                     time = get('birth.time', ['birth_time', 'time'], 'time'),
                     place = get('birth.place', ['birth_place', 'place'], 'location');
                 if (!date || !time || !place) throw Error('Birth date, time and place are required.');
+                approximateRun = String(time).startsWith('approximate:');
+                submitted.birth_time_mode = approximateRun ? 'approximate' : 'exact';
+                if (approximateRun) {
+                    $('report').querySelectorAll(':scope > section.panel').forEach(el => el.hidden = true);
+                    $('cvn').textContent = name;
+                    $('report').style.display = 'block';
+                    $('printReport').hidden = false;
+                    LAST = {
+                        R: null,
+                        A: {
+                            now: Date.now() / 864e5 + 2440587.5
+                        },
+                        name,
+                        gender: submitted.gender || '',
+                        ds: []
+                    };
+                    $('err').textContent = '';
+                    runAll();
+                    return;
+                }
+                $('report').querySelectorAll(':scope > section.panel').forEach(el => el.hidden = false);
 
                 if (!selectedCoords) {
                     $('err').textContent = 'Resolving birth place...';

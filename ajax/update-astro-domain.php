@@ -302,6 +302,22 @@ try {
     $languages = postJson('languages');
     $formConfig = postJson('form_config');
     $designConfig = postJson('design_config');
+    $designConfig['wizard'] = ($designConfig['wizard'] ?? false) === true;
+    $designConfig['previewLanguage'] = in_array($designConfig['previewLanguage'] ?? '', ['en','ta','hi','te','ml','kn'], true) ? $designConfig['previewLanguage'] : 'en';
+    foreach ($formConfig as &$premiumField) {
+        if (!is_array($premiumField)) throw new InvalidArgumentException('Invalid field.');
+        $premiumField['progress'] = max(0,min(100,(int)($premiumField['progress'] ?? 0)));
+        $premiumField['iconCards'] = ($premiumField['iconCards'] ?? false) === true;
+        $premiumField['approximate'] = ($premiumField['approximate'] ?? false) === true;
+        $translations = [];
+        foreach (is_array($premiumField['translations'] ?? null) ? $premiumField['translations'] : [] as $lang => $entry) {
+            if (!is_string($lang) || !preg_match('/^[a-z]{2,3}$/D',$lang) || !is_array($entry)) continue;
+            foreach (['label','placeholder'] as $k) if (is_string($entry[$k] ?? null)) $translations[$lang][$k] = mb_substr($entry[$k],0,500);
+            if (is_array($entry['options'] ?? null)) $translations[$lang]['options'] = array_values(array_map(static fn($v)=>mb_substr($v,0,200),array_filter(array_slice($entry['options'],0,100),'is_string')));
+        }
+        $premiumField['translations'] = $translations;
+    }
+    unset($premiumField);
     $aiConfig = postJson('ai_config');
     $topicsConfig = postJson('topics_config');
 

@@ -49,6 +49,7 @@
         form_config: [],
 
         design_config: {
+            wizard: false, previewLanguage: "en",
             title: '',
             buttonText: 'Generate Prediction',
             color: '#b45309',
@@ -688,6 +689,7 @@
             }
 
             card.append(advanced);
+            premiumField(card, field);
             root.append(card);
         });
     }
@@ -695,6 +697,7 @@
     // Live form preview
 
     function preview() {
+        if (cfg.design_config.wizard) { const r=$("preview"); if(r){r.style.maxWidth=device==="mobile"?"375px":"100%"; premiumPreview(r,cfg.design_config); return;} }
         const root = $('preview');
 
         if (!root) return;
@@ -2434,10 +2437,53 @@
 
     // Render everything
 
+
+    // Form-only configuration: never imports AI settings.
+    function premiumControls() {
+        const host = $('designControls');
+        if (!host) return;
+        const d = cfg.design_config;
+        control(host, 'Form layout', d.wizard ? 'wizard' : 'normal', v => { checkpoint(); d.wizard = v === 'wizard'; preview(); }, {options:['normal','wizard']});
+        control(host, 'Preview language', d.previewLanguage || 'en', v => { checkpoint(); d.previewLanguage = v; preview(); }, {options:['en','ta','hi','te','ml','kn']});
+        const b = btn('Import form-only JSON', () => {
+            const raw = window.prompt('Paste form JSON'); if (!raw) return;
+            try {
+                const x = JSON.parse(raw); if (!Array.isArray(x.form_config) || x.form_config.length > 200 || !x.form_config.length) throw Error('Invalid fields');
+                const keys = new Set();
+                const next = x.form_config.map(f => { if (!f || !Object.hasOwn(types,f.type) || !/^[a-zA-Z][a-zA-Z0-9_]{0,79}$/.test(f.key) || keys.has(f.key)) throw Error('Invalid field key/type'); keys.add(f.key); return {...f,id:uid(),options:Array.isArray(f.options)?f.options.map(String):[],label:String(f.label || f.key)}; });
+                checkpoint(); cfg.form_config = next; cfg.design_config = {...cfg.design_config,...Object.fromEntries(Object.entries(x.design_config || {}).filter(([k])=>Object.hasOwn(defaults.design_config,k)))}; selected=null; renderAll();
+            } catch(e) { alert(e.message); }
+        }); host.append(b);
+        host.append(btn('Export form-only JSON',()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({form_config:fields(),design_config:d},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='astro-form.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}));
+    }
+    function premiumField(card, field) {
+        const box=el('div','grid gap-2 mt-3'); card.append(box);
+        control(box,'Progress after this step (%)',field.progress ?? '',v=>{checkpoint();field.progress=v;preview();},{type:'number',min:0,max:100});
+        control(box,'Icon cards',!!field.iconCards,v=>{checkpoint();field.iconCards=v;preview();},{type:'checkbox'});
+        control(box,'Allow approximate time',!!field.approximate,v=>{checkpoint();field.approximate=v;preview();},{type:'checkbox'});
+        control(box,'Translations JSON (language → label, placeholder, options)',JSON.stringify(field.translations||{}),v=>{try{const x=JSON.parse(v);if(!x||Array.isArray(x)||typeof x!=='object')return;checkpoint();field.translations=x;preview();}catch{}},{type:'textarea'});
+    }
+    function premiumPreview(root,d) {
+        const lang=d.previewLanguage||'en'; const list=fields().filter(f=>!f.disabled && !['button','divider','heading','description'].includes(f.type));
+        let index=0; const values=Object.create(null);
+        const periods=['00:00–05:59','06:00–11:59','12:00–13:59','14:00–18:59','19:00–23:59','around 00:00'];
+        const words=lang==='ta'?['அதிகாலை','காலை','நண்பகல்','மாலை','இரவு','நள்ளிரவு']:['Early morning','Morning','Noon','Evening','Night','Midnight'];
+        const tr=(a,b)=>lang==='ta'?b:a;
+        function draw(){root.replaceChildren(); const f=list[index];if(!f)return; const t=f.translations?.[lang]||{}; const pct=index===0?0:Math.max(0,Math.min(100,Number(list[index-1].progress ?? Math.round(index/list.length*100))));
+            root.append(el('p','text-center font-bold mb-2',pct+'% '+tr('Completed','நிறைவடைந்தது')));const bar=el('progress','w-full');bar.max=100;bar.value=pct;root.append(bar,el('h2','text-2xl font-bold text-center my-6',String(t.label||f.label)));
+            const area=el('div','grid gap-3');root.append(area);let valid=()=>!f.required||!!values[f.key];
+            function cards(opts,labels,icons){const g=el('div','grid grid-cols-2 gap-3');area.append(g);opts.forEach((v,i)=>{const b=btn((icons[i]||'')+' '+(labels[i]||v),()=>{values[f.key]=v;draw();});b.className='border rounded-2xl p-5 text-center font-bold '+(values[f.key]===v?'bg-amber-100 border-amber-600':'bg-white');g.append(b);});}
+            function input(type){const a=el('input','ad-input');a.type=type;a.placeholder=String(t.placeholder||f.placeholder||'');a.value=values[f.key]||'';a.oninput=()=>{values[f.key]=a.value;};area.append(a);}
+            if(f.type==='radio'||f.type==='select'){const opts=f.options||[];cards(opts,t.options||opts,f.iconCards?['♂','♀','✦','☀']:[]);}else if(f.type==='time'&&f.approximate){const check=el('input');check.type='checkbox';check.checked=periods.includes(values[f.key]);const label=el('label','text-sm font-bold');label.append(check,document.createTextNode(tr(' I do not know the exact time',' சரியான நேரம் தெரியவில்லை')));area.append(label);check.onchange=()=>{values[f.key]=check.checked?periods[0]:'';draw();};if(check.checked){cards(periods,words.map((w,i)=>w+' · '+periods[i]),['☾','☀','◉','◒','✦','◐']);area.append(el('p','text-sm text-amber-800',tr('Approximate time may limit the reading.','தோராயமான நேரம் பலன்களின் துல்லியத்தை பாதிக்கலாம்.')));}else input('time');}else input(['date','time','email','number','tel'].includes(f.type)?f.type:'text');
+            const nav=el('div','flex justify-between gap-3 mt-6');root.append(nav);if(index>0)nav.append(btn(tr('Back','பின்'),()=>{index--;draw();}));const next=btn(index===list.length-1?tr('Finish preview','முன்னோட்டம் முடி'):tr('Next','அடுத்து'),()=>{if(!valid()){alert(tr('Required field','கட்டாய புலம்'));return;}if(index<list.length-1){index++;draw();}else{root.replaceChildren(el('h2','text-xl font-bold','100% · Preview complete'));}});next.className='rounded-full bg-amber-500 text-stone-900 px-8 py-3 font-bold';nav.append(next);
+        } draw();
+    }
+
     function renderAll() {
         layers();
         preview();
         design();
+        premiumControls();
         ai();
         topics();
         prompts();

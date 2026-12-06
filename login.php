@@ -1,13 +1,21 @@
 <?php
+
 require_once __DIR__ . '/config/autoload.php';
 
-// Redirect if already logged in with valid token
+// Redirect if already logged in
 if (isAdminLoggedIn()) {
     header("Location: " . ADMIN_URL . "/index.php");
     exit;
 }
 
+// Get branding from database
+$siteName = getSiteSetting('site_name', 'AARADHANAI');
+$siteLogo = getSiteImageUrl('logo_image');
+$siteFavicon = getSiteImageUrl('favicon_image');
+
+// Generate CSRF token
 $csrfToken = generateCsrfToken();
+
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -19,6 +27,19 @@ $csrfToken = generateCsrfToken();
     <!-- Tailwind CSS for responsive layout utilities -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Cinzel Decorative / Cinzel for majestic gold headings, Noto Sans Tamil for Tamil verse, Inter for clean UI -->
+    <title><?= escapeHtml($siteName) ?> | Admin Portal</title>
+
+    <?php if (!empty($siteFavicon)): ?>
+
+        <link rel="icon"
+            href="<?= escapeHtml($siteFavicon) ?>">
+
+    <?php elseif (!empty($siteLogo)): ?>
+
+        <link rel="icon"
+            href="<?= escapeHtml($siteLogo) ?>">
+
+    <?php endif; ?>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@300;400;500;600&family=Noto+Sans+Tamil:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -501,33 +522,63 @@ $csrfToken = generateCsrfToken();
         <div class="w-full max-w-md mx-auto my-auto py-6">
             <div class="rounded-2xl bg-[#1c0c04]/85 backdrop-blur-md border border-amber-500/25 p-7 sm:p-9 shadow-[0_20px_60px_rgba(0,0,0,0.75)]">
 
-                <!-- LOGO AT THE VERY TOP ABOVE ADMIN PORTAL TEXT -->
+                <!-- Dynamic Logo & Branding -->
+
                 <div class="flex flex-col items-center text-center mb-7">
+
                     <div class="relative mb-4 group">
+
                         <div class="absolute -inset-1.5 rounded-full bg-gradient-to-tr from-amber-600 via-yellow-300 to-amber-500 opacity-75 blur-sm group-hover:opacity-100 transition duration-500"></div>
+
                         <div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 bg-gradient-to-b from-yellow-200 via-amber-500 to-amber-800 shadow-xl">
-                            <img
-                                id="brandLogo"
-                                src="https://yt3.googleusercontent.com/Xa0A-hbNcwuNrHHHI28WrLqCCtPn5FAYONpGBn0ABNa4OG83kW0Y7SiuWYgnAkx9-MMqI0gAVA=s160-c-k-c0x00ffffff-no-rj"
-                                alt="AARADHANAI Logo"
-                                class="w-full h-full object-cover rounded-full bg-[#1a0a03]"
-                                onerror="this.onerror=null; this.src='https://placehold.co/160x160/241005/f5b935?text=AARADHANAI';" />
+
+                            <?php if (!empty($siteLogo)): ?>
+
+                                <img
+                                    id="brandLogo"
+                                    src="<?= escapeHtml($siteLogo) ?>"
+                                    alt="<?= escapeHtml($siteName) ?> Logo"
+                                    class="w-full h-full object-cover rounded-full bg-[#1a0a03]"
+                                    onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
+
+                            <?php endif; ?>
+
+                            <!-- Fallback Logo -->
+
+                            <div class="<?= !empty($siteLogo) ? 'hidden' : '' ?> w-full h-full rounded-full bg-[#1a0a03] flex items-center justify-center text-4xl font-bold text-amber-400">
+
+                                <?= escapeHtml(strtoupper(substr($siteName, 0, 1))) ?>
+
+                            </div>
+
                         </div>
+
                     </div>
 
-                    <!-- Site Name: AARADHANAI -->
+                    <!-- Dynamic Site Name -->
+
                     <h1 class="font-temple text-2xl sm:text-3xl font-extrabold tracking-[0.14em] gold-gradient-text uppercase">
-                        AARADHANAI
+
+                        <?= escapeHtml($siteName) ?>
+
                     </h1>
 
                     <!-- Admin Portal Heading -->
+
                     <div class="flex items-center gap-2.5 mt-1.5">
+
                         <span class="w-6 h-[1px] bg-amber-500/50"></span>
+
                         <h2 class="text-sm sm:text-base font-semibold tracking-[0.18em] uppercase text-amber-200/90">
+
                             Admin Portal
+
                         </h2>
+
                         <span class="w-6 h-[1px] bg-amber-500/50"></span>
+
                     </div>
+
                 </div>
 
                 <!-- Inline Status / Alert Banner -->
