@@ -174,7 +174,27 @@ $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
                             <label><span class="ad-label">Publication</span><select class="ad-input" name="publish_status">
                                     <option value="draft">Draft</option>
                                     <option value="published">Published</option>
+                                    <option value="scheduled">Scheduled</option>
                                 </select></label>
+                            <div id="scheduleBox" class="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-4" hidden>
+                                <span class="text-sm font-bold text-stone-800">Publish Schedule</span>
+                                <div class="grid sm:grid-cols-2 gap-4 mt-3">
+                                    <label><span class="ad-label">Publish From *</span><input class="ad-input" type="datetime-local" name="publish_from" id="publishFrom"></label>
+                                    <label><span class="ad-label">Publish To *</span><input class="ad-input" type="datetime-local" name="publish_to" id="publishTo"></label>
+                                </div>
+                                <p class="text-xs text-stone-500 mt-3">Before the From time customers see "Coming soon". After the To time it shows "Ended".</p>
+                            </div>
+                            <div class="md:col-span-2 rounded-xl border border-stone-200 bg-stone-50 p-4">
+                                <span class="text-sm font-bold text-stone-800">Customer Time Duration</span>
+                                <label class="flex items-center gap-2 text-sm font-semibold text-stone-700 cursor-pointer mt-3"><input type="checkbox" id="durationUnlimited" class="w-4 h-4 accent-amber-700" checked> No time limit</label>
+                                <div id="durationRow" class="grid sm:grid-cols-2 gap-4 mt-3">
+                                    <label><span class="ad-label">Duration</span><input class="ad-input" type="number" id="durationValue" min="1" max="9999" step="1" value="1"></label>
+                                    <label><span class="ad-label">Unit</span><select class="ad-input" id="durationUnit"><option value="days">Days</option><option value="months">Months</option></select></label>
+                                </div>
+                                <input type="hidden" name="duration_months" value="0"><input type="hidden" name="duration_days" value="0">
+                                <p id="durationHint" class="text-xs text-stone-500 mt-3"></p>
+                            </div>
+                            <label class="md:col-span-2"><span class="ad-label">Terms &amp; Conditions</span><textarea class="ad-input" name="terms_conditions" rows="6" maxlength="20000" placeholder="Enter terms and conditions shown to the customer"></textarea></label>
                             <div class="md:col-span-2 rounded-xl border border-stone-200 bg-stone-50 p-4">
                                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                                     <span class="text-sm font-bold text-stone-800">Pricing</span>

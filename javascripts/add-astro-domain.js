@@ -1766,6 +1766,91 @@
         syncPricing();
     });
 
+    // Schedule + duration
+    // Duration: one number + unit (Days / Months). Saved into the two hidden fields.
+    function applyDuration() {
+        const unlimited = $('durationUnlimited').checked;
+        let v = Math.max(0, parseInt($('durationValue').value, 10) || 0);
+        const unit = $('durationUnit').value;
+
+        if (unit === 'months') v = Math.min(v, 999);
+
+        $('durationValue').disabled = unlimited;
+        $('durationUnit').disabled = unlimited;
+        $('durationRow').style.opacity = unlimited ? '0.5' : '1';
+
+        form.elements.duration_months.value = !unlimited && unit === 'months' ? v : 0;
+        form.elements.duration_days.value = !unlimited && unit === 'days' ? v : 0;
+    }
+
+    function loadDuration() {
+        const m = Number(form.elements.duration_months.value) || 0;
+        const d = Number(form.elements.duration_days.value) || 0;
+
+        if (!m && !d) {
+            $('durationUnlimited').checked = true;
+            $('durationValue').value = 1;
+            $('durationUnit').value = 'days';
+        } else if (!d) {
+            $('durationUnlimited').checked = false;
+            $('durationValue').value = m;
+            $('durationUnit').value = 'months';
+        } else {
+            $('durationUnlimited').checked = false;
+            $('durationValue').value = m * 30 + d;
+            $('durationUnit').value = 'days';
+        }
+    }
+
+    function syncSchedule() {
+        const status = form.elements.publish_status.value;
+        const box = $('scheduleBox');
+        if (box) box.hidden = status !== 'scheduled';
+
+        applyDuration();
+
+        const m = Number(form.elements.duration_months.value) || 0;
+        const d = Number(form.elements.duration_days.value) || 0;
+        const parts = [];
+        if (m) parts.push(m + (m === 1 ? ' month' : ' months'));
+        if (d) parts.push(d + (d === 1 ? ' day' : ' days'));
+
+        $('durationHint').textContent = parts.length
+            ? 'Customer access: ' + parts.join(' ') + '.'
+            : 'Leave 0 and 0 for no time limit.';
+    }
+
+    function readExtras() {
+        const months = form.elements.duration_months.value.trim() || '0';
+        const days = form.elements.duration_days.value.trim() || '0';
+
+        if (!/^\d{1,3}$/.test(months) || !/^\d{1,4}$/.test(days)) {
+            throw Error('Enter valid duration months and days (whole numbers).');
+        }
+
+        if (form.elements.terms_conditions.value.length > 20000) {
+            throw Error('Terms & Conditions is too long.');
+        }
+
+        if (form.elements.publish_status.value === 'scheduled') {
+            const from = form.elements.publish_from.value;
+            const to = form.elements.publish_to.value;
+
+            if (!from || !to) {
+                throw Error('Select Publish From and Publish To date and time.');
+            }
+
+            if (new Date(to) <= new Date(from)) {
+                throw Error('Publish To must be after Publish From.');
+            }
+        }
+    }
+
+    form.elements.publish_status.addEventListener('change', syncSchedule);
+    $('durationUnlimited').addEventListener('change', syncSchedule);
+    $('durationValue').addEventListener('input', syncSchedule);
+    $('durationUnit').addEventListener('change', syncSchedule);
+
     // Additional images
 
     const MAX_EXTRA = 5;
@@ -1920,7 +2005,12 @@
                 'status',
                 'publish_status',
                 'mrp',
-                'actual_price'
+                'actual_price',
+                'duration_months',
+                'duration_days',
+                'terms_conditions',
+                'publish_from',
+                'publish_to'
             ].forEach(key => {
                 general[key] =
                     form.elements[key]?.value || '';
@@ -2081,7 +2171,12 @@
                     'status',
                     'publish_status',
                     'mrp',
-                    'actual_price'
+                    'actual_price',
+                    'duration_months',
+                    'duration_days',
+                    'terms_conditions',
+                    'publish_from',
+                    'publish_to'
                 ].forEach(key => {
                     if (
                         form.elements[key] &&
@@ -2096,6 +2191,8 @@
                 }
 
                 syncPricing();
+                loadDuration();
+                syncSchedule();
 
                 const importedLanguages =
                     general.languages ||
@@ -2189,6 +2286,14 @@
             return;
         }
 
+        try {
+            readExtras();
+        } catch (error) {
+            tab('general');
+            dialog('Validation', error.message);
+            return;
+        }
+
         const keys = fields().map(field => field.key);
 
         if (
@@ -2202,7 +2307,7 @@
         }
 
         const published =
-            form.elements.publish_status?.value === 'published';
+            ['published', 'scheduled'].includes(form.elements.publish_status?.value);
 
         if (
             published &&
@@ -2491,6 +2596,8 @@
     }
 
     syncPricing();
+    loadDuration();
+    syncSchedule();
     renderAll();
 
 })();

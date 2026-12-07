@@ -10,7 +10,7 @@ if (!$id || $id < 1) {
     http_response_code(400);
     exit('Invalid domain ID. Use astro-domain-edit.php?id=1');
 }
-$stmt = $db->prepare('SELECT id,name,slug,short_description,description,main_image,additional_images,mrp,actual_price,is_free,languages,form_config,design_config,ai_config,topics_config,system_prompt,status,publish_status, (ai_api_key_encrypted IS NOT NULL AND ai_api_key_encrypted <> \'\') AS has_key FROM astro_domains WHERE id = ?');
+$stmt = $db->prepare('SELECT id,name,slug,short_description,description,main_image,additional_images,mrp,actual_price,is_free,duration_months,duration_days,terms_conditions,publish_from,publish_to,languages,form_config,design_config,ai_config,topics_config,system_prompt,status,publish_status, (ai_api_key_encrypted IS NOT NULL AND ai_api_key_encrypted <> \'\') AS has_key FROM astro_domains WHERE id = ?');
 $stmt->execute([$id]);
 $row = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$row) {
@@ -18,7 +18,10 @@ if (!$row) {
     exit('Astro Domain not found.');
 }
 try {
-    $initial = ['general' => array_intersect_key($row, array_flip(['name', 'slug', 'short_description', 'description', 'mrp', 'actual_price', 'status', 'publish_status'])), 'system_prompt' => $row['system_prompt']];
+    $initial = ['general' => array_intersect_key($row, array_flip(['name', 'slug', 'short_description', 'description', 'mrp', 'actual_price', 'status', 'publish_status', 'duration_months', 'duration_days', 'terms_conditions'])), 'system_prompt' => $row['system_prompt']];
+    foreach (['publish_from', 'publish_to'] as $dk) {
+        $initial['general'][$dk] = $row[$dk] ? date('Y-m-d\TH:i', strtotime($row[$dk])) : '';
+    }
     foreach (['languages', 'form_config', 'design_config', 'ai_config', 'topics_config'] as $k) $initial[$k] = json_decode($row[$k], true, 512, JSON_THROW_ON_ERROR);
     $initial['general']['languages'] = $initial['languages'];
     $initial['general']['is_free'] = (int)$row['is_free'];
@@ -204,7 +207,27 @@ try {
                             <label><span class="ad-label">Publication</span><select class="ad-input" name="publish_status">
                                     <option value="draft">Draft</option>
                                     <option value="published">Published</option>
+                                    <option value="scheduled">Scheduled</option>
                                 </select></label>
+                            <div id="scheduleBox" class="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-4" hidden>
+                                <span class="text-sm font-bold text-stone-800">Publish Schedule</span>
+                                <div class="grid sm:grid-cols-2 gap-4 mt-3">
+                                    <label><span class="ad-label">Publish From *</span><input class="ad-input" type="datetime-local" name="publish_from" id="publishFrom"></label>
+                                    <label><span class="ad-label">Publish To *</span><input class="ad-input" type="datetime-local" name="publish_to" id="publishTo"></label>
+                                </div>
+                                <p class="text-xs text-stone-500 mt-3">Before the From time customers see "Coming soon". After the To time it shows "Ended".</p>
+                            </div>
+                            <div class="md:col-span-2 rounded-xl border border-stone-200 bg-stone-50 p-4">
+                                <span class="text-sm font-bold text-stone-800">Customer Time Duration</span>
+                                <label class="flex items-center gap-2 text-sm font-semibold text-stone-700 cursor-pointer mt-3"><input type="checkbox" id="durationUnlimited" class="w-4 h-4 accent-amber-700" checked> No time limit</label>
+                                <div id="durationRow" class="grid sm:grid-cols-2 gap-4 mt-3">
+                                    <label><span class="ad-label">Duration</span><input class="ad-input" type="number" id="durationValue" min="1" max="9999" step="1" value="1"></label>
+                                    <label><span class="ad-label">Unit</span><select class="ad-input" id="durationUnit"><option value="days">Days</option><option value="months">Months</option></select></label>
+                                </div>
+                                <input type="hidden" name="duration_months" value="0"><input type="hidden" name="duration_days" value="0">
+                                <p id="durationHint" class="text-xs text-stone-500 mt-3"></p>
+                            </div>
+                            <label class="md:col-span-2"><span class="ad-label">Terms &amp; Conditions</span><textarea class="ad-input" name="terms_conditions" rows="6" maxlength="20000" placeholder="Enter terms and conditions shown to the customer"></textarea></label>
                             <div class="md:col-span-2 rounded-xl border border-stone-200 bg-stone-50 p-4">
                                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                                     <span class="text-sm font-bold text-stone-800">Pricing</span>

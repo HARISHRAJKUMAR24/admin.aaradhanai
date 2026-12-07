@@ -52,6 +52,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $q->execute([$id]);
         $target = $q->fetch(PDO::FETCH_ASSOC);
         if (!$target) throw new RuntimeException('Domain not found');
+        // Explicit permanent deletion: remove dependent reports first.
+        $table = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'customer_astro_reports'");
+        if ((int)$table->fetchColumn() > 0) {
+            $q = $db->prepare('DELETE FROM customer_astro_reports WHERE astro_domain_id = ?');
+            $q->execute([$id]);
+        }
         $q = $db->prepare('DELETE FROM astro_domains WHERE id = ?');
         $q->execute([$id]);
         $db->commit();
@@ -79,11 +85,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (Throwable $e) {
         if ($db->inTransaction()) $db->rollBack();
-        $notice = 'Unable to delete domain.';
-        error_log('Astro domain deletion failed');
+        $notice = 'Unable to delete domain. Check the server error log.';
+        error_log('Astro domain deletion failed: ' . $e->getMessage());
     }
     $_SESSION['domain_delete_notice'] = $notice;
-    header('Location: astro-domains.php', true, 303);
+    header('Location: ' . adminUrl('astro-domains'), true, 303);
     exit;
 }
 
@@ -384,7 +390,7 @@ $langLabels = [
                                                 Edit
                                             </a><?php endif; ?>
                                         <?php if ($canDelete): ?>
-                                            <form method="post" action="astro-domains.php" onsubmit="return confirm('Permanently delete this domain and its uploaded images?');">
+                                            <form method="post" action="<?= htmlspecialchars(adminUrl('astro-domains'), ENT_QUOTES, 'UTF-8') ?>" onsubmit="return confirm('Permanently delete this domain, its customer reports and local payment records? This cannot be undone. Razorpay payments will not be refunded.');">
                                                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['domain_delete_csrf'], ENT_QUOTES, 'UTF-8') ?>">
                                                 <input type="hidden" name="action" value="delete_domain">
                                                 <input type="hidden" name="domain_id" value="<?= $id ?>">
@@ -435,6 +441,7 @@ $langLabels = [
                 if (noResults) noResults.hidden = count !== 0;
             }
 
+            if (!form || !searchInput || !publishFilter || !statusFilter || !visibleCount) return;
             form.addEventListener('submit', event => {
                 event.preventDefault();
                 filterDomains();

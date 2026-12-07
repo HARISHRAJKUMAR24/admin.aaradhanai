@@ -134,6 +134,23 @@ function imageExtension(array $file)
     return $extension;
 }
 
+// Convert a datetime-local value (Y-m-d\TH:i) to a MySQL DATETIME.
+function parseLocalDate(string $value): ?string
+{
+    if ($value === '') {
+        return null;
+    }
+
+    $dt = DateTime::createFromFormat('Y-m-d\TH:i', $value);
+    $errors = DateTime::getLastErrors();
+
+    if (!$dt || ($errors && ($errors['warning_count'] || $errors['error_count']))) {
+        throw new InvalidArgumentException('Invalid publish date.');
+    }
+
+    return $dt->format('Y-m-d H:i:s');
+}
+
 try {
 
     // ======================================
@@ -169,13 +186,61 @@ try {
         !in_array($status, ['0', '1'], true) ||
         !in_array(
             $publishStatus,
-            ['draft', 'published'],
+            ['draft', 'published', 'scheduled'],
             true
         )
     ) {
         throw new InvalidArgumentException(
             'Invalid domain status.'
         );
+    }
+
+    // ======================================
+    // DURATION, TERMS, SCHEDULE
+    // ======================================
+
+    $durationMonthsRaw = postText('duration_months', '0') ?: '0';
+    $durationDaysRaw = postText('duration_days', '0') ?: '0';
+
+    if (
+        !preg_match('/^\d{1,3}$/D', $durationMonthsRaw) ||
+        !preg_match('/^\d{1,4}$/D', $durationDaysRaw)
+    ) {
+        throw new InvalidArgumentException(
+            'Enter valid duration months and days.'
+        );
+    }
+
+    $durationMonths = (int)$durationMonthsRaw;
+    $durationDays = (int)$durationDaysRaw;
+
+    $termsConditions = postText('terms_conditions');
+
+    if (mb_strlen($termsConditions) > 20000) {
+        throw new InvalidArgumentException(
+            'Terms and conditions are too long.'
+        );
+    }
+
+    $publishFrom = null;
+    $publishTo = null;
+
+    if ($publishStatus === 'scheduled') {
+
+        $publishFrom = parseLocalDate(postText('publish_from'));
+        $publishTo = parseLocalDate(postText('publish_to'));
+
+        if ($publishFrom === null || $publishTo === null) {
+            throw new InvalidArgumentException(
+                'Select publish from and publish to date and time.'
+            );
+        }
+
+        if (strtotime($publishTo) <= strtotime($publishFrom)) {
+            throw new InvalidArgumentException(
+                'Publish To must be after Publish From.'
+            );
+        }
     }
 
     // ======================================
@@ -390,7 +455,7 @@ try {
     }
 
     if (
-        $publishStatus === 'published' &&
+        in_array($publishStatus, ['published', 'scheduled'], true) &&
         (
             $provider === '' ||
             $baseUrl === '' ||
@@ -529,6 +594,9 @@ try {
             `mrp`,
             `actual_price`,
             `is_free`,
+            `duration_months`,
+            `duration_days`,
+            `terms_conditions`,
             `main_image`,
             `additional_images`,
             `languages`,
@@ -540,6 +608,8 @@ try {
             `system_prompt`,
             `status`,
             `publish_status`,
+            `publish_from`,
+            `publish_to`,
             `created_by`
         ) VALUES (
             :name,
@@ -549,6 +619,9 @@ try {
             :mrp,
             :actual_price,
             :is_free,
+            :duration_months,
+            :duration_days,
+            :terms_conditions,
             :main_image,
             :additional_images,
             :languages,
@@ -560,6 +633,8 @@ try {
             :system_prompt,
             :status,
             :publish_status,
+            :publish_from,
+            :publish_to,
             :created_by
         )
     ");
@@ -572,6 +647,9 @@ try {
         'mrp' => $mrp,
         'actual_price' => $actualPrice,
         'is_free' => $isFree ? 1 : 0,
+        'duration_months' => $durationMonths,
+        'duration_days' => $durationDays,
+        'terms_conditions' => $termsConditions,
         'main_image' => $mainImage,
         'additional_images' => encodeJson($additionalImages),
         'languages' => encodeJson($languages),
@@ -583,6 +661,8 @@ try {
         'system_prompt' => $systemPrompt,
         'status' => (int)$status,
         'publish_status' => $publishStatus,
+        'publish_from' => $publishFrom,
+        'publish_to' => $publishTo,
         'created_by' => $adminId // CHANGED: NULL for staff
     ]);
 
