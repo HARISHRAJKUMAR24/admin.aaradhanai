@@ -27,7 +27,7 @@ if (!$user || empty($user['id'])) {
     respond(401, 'Please sign in again.');
 }
 
-if (!canAccessPage('discounts')) {
+if (!isSuperAdmin() && !canAccessPage('discounts')) {
     respond(403, 'You do not have permission to manage discounts.');
 }
 

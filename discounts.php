@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config/autoload.php';
 requireAdminLogin();
 
-if (!canAccessPage('discounts')) {
+if (!isSuperAdmin() && !canAccessPage('discounts')) {
     http_response_code(403);
     exit('Access Denied.');
 }
