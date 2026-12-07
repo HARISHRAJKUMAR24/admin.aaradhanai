@@ -1,4 +1,6 @@
 <?php
+// Buffer bootstrap output for binary font responses.
+if (isset($_GET['font'])) ob_start();
 require_once __DIR__ . '/config/autoload.php';
 requireAdminLogin();
 if (!isSuperAdmin() && !canAccessPage('website-basic-settings')) {
@@ -30,8 +32,16 @@ if (isset($_GET['font'])) {
         http_response_code(404);
         exit;
     }
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    if (is_resource($f['font_data'])) $f['font_data'] = stream_get_contents($f['font_data']);
+    if (!is_string($f['font_data'])) {
+        http_response_code(500);
+        exit;
+    }
+    while (ob_get_level() > 0) ob_end_clean();
     header('Content-Type: ' . (['woff2' => 'font/woff2', 'woff' => 'font/woff', 'ttf' => 'font/ttf'][$f['format']] ?? 'application/octet-stream'));
     header('X-Content-Type-Options: nosniff');
+    header('Content-Length: ' . strlen($f['font_data']));
     echo $f['font_data'];
     exit;
 }
@@ -60,20 +70,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $data = file_get_contents($f['tmp_name']);
             $format = ['wOF2' => 'woff2', 'wOFF' => 'woff', "\x00\x01\x00\x00" => 'ttf'][substr($data, 0, 4)] ?? null;
             if (!$format || strtolower(pathinfo($f['name'], PATHINFO_EXTENSION)) !== $format) throw new RuntimeException('Only WOFF2, WOFF and TTF fonts are accepted.');
+            $db->beginTransaction();
             $q = $db->prepare('INSERT INTO website_theme_fonts(name,format,font_data) VALUES(?,?,?)');
             $q->bindValue(1, $name);
             $q->bindValue(2, $format);
             $q->bindValue(3, $data, PDO::PARAM_LOB);
             $q->execute();
+            // Apply the uploaded font to every typography role, preserving saved colors.
+            $fontKey = 'font_' . $db->lastInsertId();
+            $families[$fontKey] = $name;
+            $raw = $db->query('SELECT theme_json FROM website_basic_settings WHERE id=1 FOR UPDATE')->fetchColumn();
+            $saved = json_decode((string)$raw, true);
+            $theme = themeClean(is_array($saved) ? $saved : [], $defaults, $families);
+            foreach (['heading', 'subheading', 'paragraph', 'nav', 'button', 'footer'] as $role) {
+                $theme[$role . '_font'] = $fontKey;
+                $theme[$role . '_weight'] = 400;
+            }
+            $q = $db->prepare('INSERT INTO website_basic_settings(id,theme_json) VALUES(1,?) ON DUPLICATE KEY UPDATE theme_json=VALUES(theme_json)');
+            $q->execute([json_encode($theme, JSON_THROW_ON_ERROR)]);
+            $db->commit();
         } elseif (in_array($action, ['save', 'reset'], true)) {
             $theme = $action === 'reset' ? $defaults : themeClean(is_array($_POST['theme'] ?? null) ? $_POST['theme'] : [], $defaults, $families);
             $q = $db->prepare('INSERT INTO website_basic_settings(id,theme_json) VALUES(1,?) ON DUPLICATE KEY UPDATE theme_json=VALUES(theme_json)');
             $q->execute([json_encode($theme, JSON_THROW_ON_ERROR)]);
         } else throw new RuntimeException('Invalid action.');
-        $_SESSION['theme_notice'] = 'Changes saved.';
+        $_SESSION['theme_notice'] = $action === 'upload' ? 'Font uploaded and applied to all typography settings.' : 'Changes saved.';
         header('Location: ' . adminUrl('website-basic-settings'), true, 303);
         exit;
     } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
         error_log('Theme settings: ' . $e->getMessage());
         $error = $e instanceof PDOException ? 'Database operation failed.' : $e->getMessage();
     }
@@ -89,17 +114,6 @@ $admin = getAuthenticatedUser();
 
 <head><?php include __DIR__ . '/includes/header.php'; ?><title><?= th(getPageTitle('Website Basic Settings')) ?></title>
     <style>
-        <?php foreach ($fonts as $f): ?>@font-face {
-            font-family: font_<?= (int)$f['id'] ?>;
-            src: url('<?= th(adminUrl('website-basic-settings')) ?>?font=<?= (int)$f['id'] ?>');
-            font-display: swap;
-        }
-
-        <?php endforeach; ?>.wbs {
-            font: 14px/1.5 system-ui;
-            color: #292524
-        }
-
         .wbs * {
             box-sizing: border-box
         }
@@ -251,30 +265,83 @@ $admin = getAuthenticatedUser();
             margin: 12px 0
         }
 
-        .wbs-card-head {
+        /* Font Upload Header */
+        .wbs-font-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            flex-wrap: wrap;
             gap: 10px;
+            margin-bottom: 12px;
         }
 
-        .wbs-dl-btn {
+        .wbs-font-header h2 {
+            margin: 0;
+        }
+
+        /* Download Now Button */
+        .wbs-download-btn {
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            padding: 5px 10px;
-            font-size: 11.5px;
-            font-weight: 650;
+            justify-content: center;
+            gap: 8px;
+            padding: 8px 14px;
+            background: #fff7ed;
+            color: #b45309;
+            border: 1px solid #fed7aa;
             border-radius: 7px;
-            background: #fef3c7;
-            color: #78350f;
-            border: 1px solid #fcd34d;
+            font-size: 12px;
+            font-weight: 600;
             text-decoration: none;
             white-space: nowrap;
+            transition: all .2s ease;
         }
 
-        .wbs-dl-btn:hover {
-            background: #fde68a;
+        .wbs-download-btn svg {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+        }
+
+        .wbs-download-btn:hover {
+            background: #b45309;
+            color: #ffffff;
+            border-color: #b45309;
+        }
+
+        .wbs-download-btn:focus-visible {
+            outline: 2px solid #b45309;
+            outline-offset: 3px;
+        }
+
+        .wbs-font-card {
+            margin-top: 14px;
+        }
+
+        .wbs-upload-btn {
+            margin-top: 10px;
+        }
+
+        /* Force live preview typography */
+
+        #demo h2,
+        #demo h3,
+        #demo p,
+        #demo button,
+        #demo header,
+        #demo footer {
+            font-synthesis: weight style;
+        }
+
+        #demoNav strong,
+        #demoNav span,
+        #demoFooter strong,
+        #demoFooter p,
+        #demoFooter span,
+        #demoPopup p,
+        #demoBody .swatches span {
+            font-family: inherit !important;
+            font-weight: inherit !important;
         }
 
         @media(max-width:1050px) {
@@ -293,6 +360,22 @@ $admin = getAuthenticatedUser();
                 grid-template-columns: 1fr
             }
         }
+
+        /* Keep preview descendants on their selected typography role. */
+        .wbs-demo #demoNav strong,
+        .wbs-demo #demoNav span,
+        .wbs-demo #demoFooter strong,
+        .wbs-demo #demoFooter p,
+        .wbs-demo #demoFooter span,
+        .wbs-demo .swatches span,
+        .wbs-demo #demoPopup p {
+            font-family: inherit !important;
+            font-weight: inherit !important;
+        }
+
+        .wbs-demo {
+            font-synthesis: weight style;
+        }
     </style>
 </head>
 
@@ -300,7 +383,7 @@ $admin = getAuthenticatedUser();
     <?php include __DIR__ . '/includes/sidebar.php'; ?><div class="flex-1 min-w-0 flex flex-col h-screen"><?php include __DIR__ . '/includes/topbar.php'; ?>
         <main class="flex-1 overflow-y-auto p-4 sm:p-7 wbs">
             <h1>Website Basic Settings</h1>
-            <p>Global colors, gradients and typography. Changes are saved for future storefront integration.</p>
+            <p>Global colors, gradients and typography. Manage your website theme and preview changes before saving.</p>
             <?php if ($error || $notice): ?><div class="msg" role="status"><?= th($error ?: $notice) ?></div><?php endif; ?>
             <div class="wbs-layout">
                 <div>
@@ -318,18 +401,87 @@ $admin = getAuthenticatedUser();
                             <div class="wbs-fields"><?php foreach (['heading', 'subheading', 'paragraph', 'nav', 'button', 'footer'] as $role): ?><label><?= ucfirst($role) ?> font<select data-key="<?= $role ?>_font" name="theme[<?= $role ?>_font]"><?php foreach ($families as $key => $name): ?><option value="<?= th($key) ?>" <?= $theme[$role . '_font'] === $key ? 'selected' : '' ?>><?= th($name) ?></option><?php endforeach; ?></select></label><label><?= ucfirst($role) ?> weight<select data-key="<?= $role ?>_weight" name="theme[<?= $role ?>_weight]"><?php for ($w = 100; $w <= 900; $w += 100): ?><option <?= $theme[$role . '_weight'] === $w ? 'selected' : '' ?>><?= $w ?></option><?php endfor; ?></select></label><?php endforeach; ?></div>
                         </details><button name="action" value="save">Save settings</button>
                     </form>
-                    <div class="wbs-card" style="margin-top:14px">
-                        <div class="wbs-card-head">
+                    <div class="wbs-card wbs-font-card">
+
+                        <div class="wbs-font-header">
+
                             <h2>Upload local font</h2>
-                            <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer" class="wbs-dl-btn">Download now</a>
+
+                            <a href="https://fonts.google.com/"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="wbs-download-btn">
+
+                                Download Now
+
+                                <svg viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true">
+
+                                    <path d="M7 17 17 7" />
+                                    <path d="M7 7h10v10" />
+
+                                </svg>
+
+                            </a>
+
                         </div>
-                        <p>Download a licensed font from <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer">Google Fonts</a>, extract the ZIP and upload an individual font. Save theme edits before uploading.</p>
-                        <form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?= th($_SESSION['theme_csrf']) ?>"><label>Font display name<input name="font_name" maxlength="100" required></label><label>Font file (max 2 MB)<input type="file" name="font" accept=".woff2,.woff,.ttf" required></label><button name="action" value="upload" style="margin-top:10px">Upload font</button></form>
+
+                        <p>
+                            Download a licensed font from Google Fonts,
+                            extract the ZIP and upload an individual font.
+                            Save your color and gradient edits before uploading.
+                            Uploading a font automatically applies it to all
+                            six typography roles at weight 400.
+                        </p>
+
+                        <form method="post" enctype="multipart/form-data">
+
+                            <input type="hidden"
+                                name="csrf"
+                                value="<?= th($_SESSION['theme_csrf']) ?>">
+
+                            <label>
+                                Font display name
+
+                                <input
+                                    name="font_name"
+                                    maxlength="100"
+                                    placeholder="Enter font name"
+                                    required>
+                            </label>
+
+                            <label>
+                                Font file (max 2 MB)
+
+                                <input
+                                    type="file"
+                                    name="font"
+                                    accept=".woff2,.woff,.ttf"
+                                    required>
+                            </label>
+
+                            <button
+                                name="action"
+                                value="upload"
+                                class="wbs-upload-btn">
+
+                                Upload font
+
+                            </button>
+
+                        </form>
+
                     </div>
                 </div>
                 <aside class="wbs-preview wbs-card">
                     <h2>Live website preview</h2>
                     <p><small>Illustrative preview · not the published website</small></p>
+                    <p id="previewFontStatus" role="status" aria-live="polite" style="font-size:12px;overflow-wrap:anywhere"></p>
                     <div class="wbs-demo" id="demo">
                         <header id="demoNav" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span>☰</span><strong>AARADHANAI</strong><button id="demoNavButton" style="font-size:10px;padding:7px">Get My Report →</button></header>
                         <section id="demoBody">
@@ -355,7 +507,7 @@ $admin = getAuthenticatedUser();
     <script>
         (() => {
             const $ = id => document.getElementById(id),
-                fields = [...document.querySelectorAll('[data-key]')];
+                fields = [...document.querySelectorAll('#themeForm [data-key]')];
             const fonts = {
                 system: 'system-ui',
                 arial: 'Arial',
@@ -364,18 +516,95 @@ $admin = getAuthenticatedUser();
                 times: 'Times New Roman'
             };
 
+            const fontCache = new Map();
+            let previewRevision = 0;
+
+            function loadPreviewFont(key) {
+                if (fontCache.has(key)) return fontCache.get(key);
+                const task = (async () => {
+                    const url = new URL(window.location.href);
+                    url.hash = '';
+                    url.searchParams.set('font', key.slice(5));
+                    const response = await fetch(url, {
+                        credentials: 'same-origin',
+                        cache: 'no-store'
+                    });
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const bytes = await response.arrayBuffer();
+                    const signature = new Uint8Array(bytes.slice(0, 4));
+                    const tag = String.fromCharCode(...signature);
+                    if (!(tag === 'wOFF' || tag === 'wOF2' || tag === '\x00\x01\x00\x00')) {
+                        throw new Error('Server returned non-font data (check login or routing)');
+                    }
+                    const face = new FontFace('preview_' + key, bytes, {
+                        weight: '400',
+                        style: 'normal'
+                    });
+                    await face.load();
+                    document.fonts.add(face);
+                    return face;
+                })();
+                fontCache.set(key, task);
+                task.catch(() => fontCache.delete(key));
+                return task;
+            }
+
+            function updateFontStatus(t) {
+                const revision = ++previewRevision;
+                const keys = [...new Set(['heading', 'subheading', 'paragraph', 'nav', 'button', 'footer']
+                    .map(role => t[role + '_font']).filter(key => /^font_[0-9]+$/.test(key)))];
+                const status = $('previewFontStatus');
+                if (!keys.length) {
+                    status.textContent = 'System fonts ready';
+                    return;
+                }
+                status.style.color = '#78716c';
+                status.textContent = 'Loading selected fonts…';
+                Promise.all(keys.map(async key => {
+                    try {
+                        await loadPreviewFont(key);
+                        return null;
+                    } catch (error) {
+                        return key + ': ' + error.message;
+                    }
+                })).then(results => {
+                    if (revision !== previewRevision) return;
+                    const errors = results.filter(Boolean);
+                    status.style.color = errors.length ? '#b91c1c' : '#166534';
+                    status.textContent = errors.length ? 'Font preview failed: ' + errors.join('; ') : 'Selected fonts loaded successfully';
+                });
+            }
+
             function render() {
                 const t = Object.fromEntries(fields.map(e => [e.dataset.key, e.value]));
+                updateFontStatus(t);
                 for (const e of fields) {
                     const h = document.querySelector('[data-hex="' + e.dataset.key + '"]');
                     if (h) h.textContent = e.value;
                 }
                 const bg = (k, mid = false) => t[k + '_mode'] === 'solid' ? t[k + '_start'] : `linear-gradient(${Number(t[k+'_angle'])||0}deg,${t[k+'_start']},${mid?t[k+'_middle']+(k==='nav_button'?' 55%':'')+',':''}${t[k+'_end']})`;
-                const style = (id, o) => Object.assign($(id).style, o);
-                const font = k => ({
-                    fontFamily: fonts[t[k + '_font']] || t[k + '_font'],
-                    fontWeight: t[k + '_weight']
-                });
+                const style = (id, properties) => {
+                    const element = $(id);
+                    if (!element) return;
+                    for (const [key, value] of Object.entries(properties)) {
+                        if (value == null) continue;
+                        if (key === 'fontFamily' || key === 'fontWeight') {
+                            element.style.setProperty(key === 'fontFamily' ? 'font-family' : 'font-weight', String(value), 'important');
+                        } else {
+                            element.style[key] = value;
+                        }
+                    }
+                };
+                const font = k => {
+                    const selected = t[k + '_font'] || 'system';
+                    const weight = t[k + '_weight'] || '400';
+                    const custom = /^font_[0-9]+$/.test(selected);
+
+                    return {
+                        fontFamily: custom ? `"preview_${selected}", system-ui, sans-serif` : (fonts[selected] || 'system-ui') + (['georgia', 'times'].includes(selected) ? ', serif' : ', sans-serif'),
+                        fontWeight: weight
+                    };
+                };
                 style('demoNav', {
                     background: bg('nav', true),
                     color: t.nav_text,
@@ -451,7 +680,10 @@ $admin = getAuthenticatedUser();
                     color: t.footer_link
                 });
             }
-            fields.forEach(e => e.addEventListener('input', render));
+            fields.forEach(e => {
+                e.addEventListener('input', render);
+                e.addEventListener('change', render);
+            });
             render();
         })();
     </script>
