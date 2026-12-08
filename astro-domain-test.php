@@ -1715,11 +1715,11 @@ if ($d) {
         ];
 
         /* ===== WORLDWIDE LOCATION AUTOCOMPLETE (PHOTON / OSM) ===== */
-        const cleanText = v => (v || '').trim();
+        const cleanText = v => String(v ?? '').trim();
 
         function getLocationDetails(properties) {
             const p = properties || {};
-            const city = p.city || p.locality || p.municipality || p.name || p.district || p.county || '';
+            const city = p.name || p.city || p.locality || p.municipality || p.district || p.county || '';
             const district = p.district || p.county || '';
             const state = p.state || p.province || '';
             const country = p.country || '';
@@ -1743,42 +1743,178 @@ if ($d) {
 
         function getPlacePriority(feature) {
             const p = feature.properties || {};
-            const type = (p.type || '').toLowerCase();
-            const osmKey = (p.osm_key || '').toLowerCase();
-            const osmValue = (p.osm_value || '').toLowerCase();
-
-            if (type === 'city' || osmValue === 'city') return 100;
-            if (type === 'town' || osmValue === 'town') return 90;
-            if (osmKey === 'place' && ['city', 'town', 'village'].includes(osmValue)) return 85;
-            if (type === 'village' || osmValue === 'village') return 80;
-            if (type === 'municipality' || osmValue === 'municipality') return 70;
-            return 0;
+            const ranks = {
+                city: 100,
+                town: 95,
+                village: 90,
+                municipality: 85,
+                hamlet: 80,
+                locality: 75,
+                suburb: 70,
+                district: 65,
+                county: 60,
+                neighbourhood: 55,
+                isolated_dwelling: 50
+            };
+            return Math.max(ranks[p.type] || 0, ranks[p.osm_value] || 0, ranks[p.layer] || 0);
         }
 
         function validCoordinates(feature) {
-            const coords = feature.geometry?.coordinates;
-            if (!Array.isArray(coords) || coords.length < 2) return false;
-            const [lon, lat] = coords;
-            return Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+            const c = feature.geometry?.coordinates;
+            return Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90;
+        }
+        const locationCache = new Map();
+
+        function locationLanguage() {
+            const lang = String($('lang')?.value || 'en').toLowerCase().split(/[-_]/)[0];
+            return /^[a-z]{2,3}$/.test(lang) ? lang : 'en';
         }
 
+        function locationMessage(key) {
+            const messages = {
+                en: {
+                    search: 'Searching locations…',
+                    empty: 'No matching location. Try another spelling or add the state.',
+                    error: 'Location search unavailable. Try again.',
+                    select: 'Select your birthplace from the suggestions.'
+                },
+                ta: {
+                    search: 'இடம் தேடப்படுகிறது…',
+                    empty: 'இடம் கிடைக்கவில்லை. வேறு எழுத்து முறை அல்லது மாநிலத்தின் பெயரை முயற்சிக்கவும்.',
+                    error: 'இடம் தேடும் சேவை தற்போது கிடைக்கவில்லை.',
+                    select: 'பட்டியலில் இருந்து பிறந்த இடத்தை தேர்வு செய்யவும்.'
+                },
+                ml: {
+                    search: 'സ്ഥലം തിരയുന്നു…',
+                    empty: 'സ്ഥലം കണ്ടെത്തിയില്ല. മറ്റൊരു സ്പെല്ലിംഗ് അല്ലെങ്കിൽ സംസ്ഥാനത്തിന്റെ പേര് ശ്രമിക്കുക.',
+                    error: 'സ്ഥല തിരയൽ സേവനം ലഭ്യമല്ല.',
+                    select: 'പട്ടികയിൽ നിന്ന് ജനനസ്ഥലം തിരഞ്ഞെടുക്കുക.'
+                }
+            };
+            return (messages[locationLanguage()] || messages.en)[key];
+        }
         async function fetchLocations(query, signal) {
-            const url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(query) + '&limit=15';
-            const response = await fetch(url, {
-                signal
-            });
-            if (!response.ok) throw new Error('Geocoding service unavailable');
-            const data = await response.json();
-
-            return (data.features || [])
-                .filter(validCoordinates)
-                .map(feature => ({
-                    feature,
-                    priority: getPlacePriority(feature)
-                }))
-                .filter(item => item.priority > 0)
-                .sort((a, b) => b.priority - a.priority)
-                .map(item => item.feature);
+            query = String(query || '').normalize('NFC').trim();
+            if ([...query].length < 2) return [];
+            const lang = locationLanguage(),
+                key = lang + ':' + query.toLocaleLowerCase();
+            const cached = locationCache.get(key);
+            if (cached && Date.now() - cached.time < 600000) return cached.results;
+            const deadline = Date.now() + 8000;
+            async function request(base, params) {
+                if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+                const remaining = deadline - Date.now();
+                if (remaining <= 0) throw Error('Location search timed out');
+                const controller = new AbortController();
+                const cancel = () => controller.abort();
+                signal.addEventListener('abort', cancel, {
+                    once: true
+                });
+                const timeout = setTimeout(cancel, Math.min(remaining, base.includes('photon.komoot.io') ? 3000 : 2500));
+                try {
+                    const r = await fetch(base + '?' + new URLSearchParams(params), {
+                        signal: controller.signal,
+                        credentials: 'omit',
+                        referrerPolicy: 'no-referrer'
+                    });
+                    if (!r.ok) throw Error('Location service unavailable');
+                    const data = await r.json();
+                    if (data.error) throw Error('Location service unavailable');
+                    return data;
+                } catch (e) {
+                    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+                    if (controller.signal.aborted) throw Error('Location search timed out');
+                    throw e;
+                } finally {
+                    clearTimeout(timeout);
+                    signal.removeEventListener('abort', cancel);
+                }
+            }
+            let results = [],
+                succeeded = false;
+            try {
+                const data = await request('https://photon.komoot.io/api/', {
+                    q: query,
+                    limit: '15'
+                });
+                succeeded = true;
+                results = (data.features || []).filter(f => validCoordinates(f) && getPlacePriority(f) > 0);
+            } catch (e) {
+                if (e.name === 'AbortError') throw e;
+            }
+            // Dynamic multilingual fallback using Wikidata labels and coordinates (CC0).
+            if (!results.length) {
+                try {
+                    const base = 'https://www.wikidata.org/w/api.php';
+                    const common = {
+                        format: 'json',
+                        origin: '*'
+                    };
+                    const scriptLang = /[\u0B80-\u0BFF]/u.test(query) ? 'ta' : /[\u0D00-\u0D7F]/u.test(query) ? 'ml' : /[\u0A80-\u0AFF]/u.test(query) ? 'gu' : lang;
+                    const data = await request(base, {
+                        ...common,
+                        action: 'wbsearchentities',
+                        search: query,
+                        language: scriptLang,
+                        uselang: lang,
+                        limit: '10',
+                        type: 'item'
+                    });
+                    const hits = (data.search || []).filter(x => /^Q[0-9]+$/.test(x.id));
+                    if (hits.length) {
+                        const entities = await request(base, {
+                            ...common,
+                            action: 'wbgetentities',
+                            ids: hits.map(x => x.id).join('|'),
+                            props: 'claims|labels|descriptions',
+                            languages: [lang, scriptLang, 'en'].filter((x, i, a) => a.indexOf(x) === i).join('|'),
+                            languagefallback: '1'
+                        });
+                        results = hits.flatMap(hit => {
+                            const e = entities.entities?.[hit.id];
+                            const claims = e?.claims || {};
+                            // Require a country and administrative parent; exclude obvious non-place entities.
+                            if (!claims.P17?.length || !claims.P131?.length || claims.P625?.length !== 1) return [];
+                            const c = claims.P625[0]?.mainsnak?.datavalue?.value;
+                            if (!c || c.globe !== 'http://www.wikidata.org/entity/Q2') return [];
+                            const description = e.descriptions?.[lang]?.value || e.descriptions?.en?.value || hit.description || '';
+                            // Conservative settlement filter; do not offer buildings or landmarks.
+                            const english = e.descriptions?.en?.value || '';
+                            if (!/\b(city|town|village|municipality|hamlet|suburb|settlement|locality|district)\b/i.test(english)) return [];
+                            return [{
+                                geometry: {
+                                    coordinates: [c.longitude, c.latitude]
+                                },
+                                properties: {
+                                    name: e.labels?.[lang]?.value || e.labels?.[scriptLang]?.value || hit.label,
+                                    state: description,
+                                    type: 'locality',
+                                    source: 'wikidata'
+                                }
+                            }];
+                        }).filter(validCoordinates);
+                    }
+                    succeeded = true;
+                } catch (e) {
+                    if (e.name === 'AbortError') throw e;
+                }
+            }
+            if (!succeeded) throw Error(locationMessage('error'));
+            const seen = new Set();
+            results = results.filter(f => {
+                const k = f.geometry.coordinates.map(n => n.toFixed(4)).join(',');
+                if (seen.has(k)) return false;
+                seen.add(k);
+                return true;
+            }).slice(0, 12);
+            if (results.length) {
+                if (locationCache.size >= 200) locationCache.delete(locationCache.keys().next().value);
+                locationCache.set(key, {
+                    time: Date.now(),
+                    results
+                });
+            }
+            return results;
         }
 
         function attachLocationAutocomplete(inputEl, onSelect) {
@@ -1803,6 +1939,8 @@ if ($d) {
             let reqController = null;
             let activeIndex = -1;
             let currentItems = [];
+            let version = 0;
+            let composing = false;
 
             const closeDropdown = () => {
                 listBox.hidden = true;
@@ -1820,6 +1958,9 @@ if ($d) {
             };
 
             const chooseFeature = feature => {
+                version++;
+                clearTimeout(timer);
+                reqController?.abort();
                 const [lon, lat] = feature.geometry.coordinates;
                 const details = getLocationDetails(feature.properties);
                 const label = details.display || details.city || inputEl.value.trim();
@@ -1833,17 +1974,22 @@ if ($d) {
                 };
 
                 inputEl.value = label;
-                statusBadge.hidden = true;
+                statusBadge.hidden = false;
+                statusBadge.className = 'loc-meta confirmed';
+                statusBadge.textContent = '✓ ' + label;
                 closeDropdown();
                 onSelect(coords);
             };
 
-            inputEl.addEventListener('input', () => {
+            const handleInput = () => {
+                const currentVersion = ++version;
                 onSelect(null);
                 clearTimeout(timer);
+                reqController?.abort();
+                closeDropdown();
                 const q = inputEl.value.trim();
 
-                if (q.length < 2) {
+                if (composing || [...q].length < 2) {
                     statusBadge.hidden = true;
                     closeDropdown();
                     return;
@@ -1851,14 +1997,14 @@ if ($d) {
 
                 statusBadge.hidden = false;
                 statusBadge.className = 'loc-meta searching';
-                statusBadge.textContent = 'Searching city...';
+                statusBadge.textContent = locationMessage('search');
 
                 timer = setTimeout(async () => {
                     if (reqController) reqController.abort();
                     reqController = new AbortController();
                     try {
                         const results = await fetchLocations(q, reqController.signal);
-                        if (inputEl.value.trim() !== q) return;
+                        if (currentVersion !== version || inputEl.value.trim() !== q) return;
 
                         listBox.replaceChildren();
                         currentItems = results;
@@ -1866,10 +2012,10 @@ if ($d) {
 
                         if (!results.length) {
                             statusBadge.className = 'loc-meta warn';
-                            statusBadge.textContent = 'No city found. Try adding state or country.';
+                            statusBadge.textContent = locationMessage('empty');
                             const empty = document.createElement('div');
                             empty.className = 'loc-empty';
-                            empty.textContent = 'No matching city or town found.';
+                            empty.textContent = locationMessage('empty');
                             listBox.appendChild(empty);
                             listBox.hidden = false;
                             return;
@@ -1894,8 +2040,8 @@ if ($d) {
                             row.append(info);
                             row.addEventListener('mousedown', e => {
                                 e.preventDefault();
-                                chooseFeature(feature);
                             });
+                            row.addEventListener('click', () => chooseFeature(feature));
                             row.addEventListener('mouseenter', () => {
                                 activeIndex = idx;
                                 setHighlight(idx);
@@ -1903,15 +2049,50 @@ if ($d) {
                             listBox.appendChild(row);
                         });
 
+                        if (!document.getElementById('astro-location-credit')) {
+                            const credit = document.createElement('div');
+                            credit.id = 'astro-location-credit';
+                            credit.className = 'location-credit';
+                            credit.append(document.createTextNode('Location data: '));
+                            for (const [url, label] of [
+                                    ['https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors'],
+                                    ['https://www.wikidata.org/', 'Wikidata']
+                                ]) {
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.textContent = label;
+                                a.target = '_blank';
+                                a.rel = 'noopener noreferrer';
+                                if (credit.querySelector('a')) credit.append(document.createTextNode(' · '));
+                                credit.append(a);
+                            }
+                            const footer = document.querySelector('.site-footer') || document.querySelector('footer');
+                            (footer || document.body).append(credit);
+                        }
                         listBox.hidden = false;
                     } catch (err) {
-                        if (err.name !== 'AbortError') {
+                        if (currentVersion === version && err.name !== 'AbortError') {
                             statusBadge.className = 'loc-meta warn';
-                            statusBadge.textContent = 'Location search unavailable. Check connection.';
+                            statusBadge.textContent = locationMessage('error');
                             closeDropdown();
                         }
                     }
-                }, 380);
+                }, locationCache.has(locationLanguage() + ':' + q.normalize('NFC').toLocaleLowerCase()) ? 0 : 150);
+            };
+            inputEl.addEventListener('compositionstart', () => {
+                composing = true;
+                version++;
+                clearTimeout(timer);
+                reqController?.abort();
+                onSelect(null);
+                closeDropdown();
+            });
+            inputEl.addEventListener('compositionend', () => {
+                composing = false;
+                handleInput();
+            });
+            inputEl.addEventListener('input', e => {
+                if (!e.isComposing) handleInput();
             });
 
             inputEl.addEventListener('keydown', e => {
@@ -1933,9 +2114,16 @@ if ($d) {
             });
 
             document.addEventListener('click', e => {
-                if (!wrap.contains(e.target)) closeDropdown();
+                if (!wrap.contains(e.target)) {
+                    version++;
+                    clearTimeout(timer);
+                    reqController?.abort();
+                    closeDropdown();
+                    if (statusBadge.classList.contains('searching')) statusBadge.hidden = true;
+                }
             });
         }
+
 
         function chart(el, sign, lgSign, title) {
             el.innerHTML = '';

@@ -599,7 +599,7 @@ try {
                                             </td>
                                             <td data-label="Subscription date"><?= shH(shDate($shWhen)) ?></td>
                                             <td>
-                                                <a class="cu-btn cu-btn-sm cu-primary" href="<?= shH(adminUrl('data-view') . '?id=' . (int)$shItem['report_id']) ?>">View report →</a>
+                                                <a class="cu-btn cu-btn-sm cu-primary" href="<?= shH(adminUrl('data-view') . '?id=' . (int)$shItem['report_id']) ?>">View report</a>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>

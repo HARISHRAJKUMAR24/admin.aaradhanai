@@ -8,6 +8,7 @@ $page = 'ai-rework';
 $title = 'AI Report Rework';
 
 $id = max(0, (int)($_GET['id'] ?? 0));
+$rwRequestedId = $id;
 
 $report = arReport($id);
 
@@ -16,12 +17,33 @@ $missing = arMissing($report);
 
 $topic = $missing[0] ?? '';
 
-$package = arPackage($report, $topic);
+$rwBirthKey = hash('sha256', $id . ':' . $report['input_json']);
+$rwContext = json_decode($report['ai_job_context'] ?? 'null', true) ?: [];
+$rwSavedFacts = $rwContext['calculated_data'] ?? '';
+if (!is_string($rwSavedFacts)) { $rwSavedFacts = ''; }
+$rwFacts = $rwSavedFacts ?: ($_SESSION['rw_calculated'][$rwBirthKey] ?? '');
+$rwAction = $_POST['action'] ?? '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && is_string($_POST['csrf'] ?? null) && hash_equals($_SESSION['ar_csrf'], $_POST['csrf']) && !$rwSavedFacts && in_array($rwAction, ['retry','export','import'], true)) {
+    $candidate = $_POST['recovery_calculated_data'] ?? '';
+    if (is_string($candidate) && strlen($candidate) <= 30000 && str_starts_with($candidate, 'Saturn house from natal Moon:') && str_contains($candidate, 'Lagna (ascendant):') && str_contains($candidate, 'Planets:')) {
+        $rwFacts = $candidate;
+        $_SESSION['rw_calculated'][$rwBirthKey] = $candidate;
+    }
+}
+$rwPackage = static function(array $r, string $t) use ($rwFacts, $rwBirthKey): array {
+    $p = arPackage($r, $t);
+    if (hash('sha256', $r['id'] . ':' . $r['input_json']) === $rwBirthKey && empty($p['calculated_data'])) $p['calculated_data'] = $rwFacts;
+    $p['form_data']['birth_time_mode'] = (json_decode($r['input_json'], true)['birth_time_mode'] ?? 'exact');
+    return $p;
+};
+$package = $rwPackage($report, $topic);
 
 $key = $id . ':' . hash('sha256', $topic);
 
+$rwAjax = $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'retry' && ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest';
 $message = '';
 $messageType = 'success';
+$rwStatus = 200;
 $securityWarning = false;
 
 $actionUrl = adminUrl('ai-rework') . '?id=' . $id;
@@ -52,6 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $action = $_POST['action'] ?? '';
         $submittedTopic = $_POST['topic'] ?? '';
+        if (in_array($action, ['retry','export','import','send'], true) && empty($package['calculated_data'])) { throw new RuntimeException('Horoscope calculations unavailable. Check saved birth details.'); }
 
         if (
             !$topic ||
@@ -102,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
                 }
 
-                $export = arPackage($fresh, $topic);
+                $export = $rwPackage($fresh, $topic);
 
                 $json = arJson($export);
 
@@ -126,6 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($action === 'retry' || $action === 'import') {
 
             if ($action === 'retry') {
+                unset($_SESSION['ar_preview'][$key]);
 
                 if (!is_file(__DIR__ . '/config/ai.php')) {
                     throw new RuntimeException(
@@ -193,7 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $ai['model'],
                     $apiKey,
                     $systemPrompt,
-                    arJson($package)
+                    arJson(array_diff_key($package, ['instructions' => true, 'system_prompt' => true]))
                 );
 
                 unset($apiKey);
@@ -307,7 +331,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if (
                     !in_array($topic, arMissing($fresh), true) ||
-                    arFingerprint(arPackage($fresh, $topic))
+                    arFingerprint($rwPackage($fresh, $topic))
                     !== $preview['fingerprint']
                 ) {
                     throw new RuntimeException(
@@ -344,7 +368,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $preview['source'] === 'retry' ? 'ai' : null
                 ]);
 
-                if (!arMissing($fresh)) {
+                $remainingTopics = arMissing(arReport($id));
+                if (!$remainingTopics) {
 
                     $stmt = $db->prepare("
                         UPDATE customer_astro_reports
@@ -355,6 +380,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ");
 
                     $stmt->execute([$id]);
+                } else {
+                    // Keep incomplete reports marked for recovery.
+                    $stmt = $db->prepare("UPDATE customer_astro_reports
+                        SET ai_error_status = 1 WHERE id = ?");
+                    $stmt->execute([$id]);
                 }
 
                 $db->commit();
@@ -362,7 +392,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 unset($_SESSION['ar_preview'][$key]);
 
                 $_SESSION['ar_success'] =
-                    'Prediction saved successfully to customer data.';
+                    !$remainingTopics ? 'All prediction topics saved. Report recovery completed.' : 'Prediction saved. ' . count($remainingTopics) . ' topic(s) remaining.';
 
                 header('Location: ' . $actionUrl, true, 303);
 
@@ -394,8 +424,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
 
         $messageType = 'error';
+        $rwStatus = match ($e->getMessage()) {
+            'AI provider temporarily unavailable.' => 503,
+            'Unable to connect to AI provider.' => 502,
+            'AI quota or rate limit exceeded.' => 429,
+            'Invalid security token.', 'You do not have permission to recover AI predictions.' => 403,
+            'Recovery topic changed. Refresh the page.' => 409,
+            default => ($e instanceof PDOException ? 500 : 422)
+        };
 
         $safeMessages = [
+            'Horoscope calculations unavailable. Check saved birth details.',
+            'Invalid security token.',
+            'Recovery topic changed. Refresh the page.',
+            'Unsupported AI provider URL.',
+            'AI helper is unavailable.',
+            'Result must contain valid plain text or Markdown.',
             'Invalid AI model or request.',
             'Invalid AI API key.',
             'AI provider access denied.',
@@ -436,6 +480,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+
+if ($rwAjax) {
+    header('Content-Type: application/json; charset=utf-8');
+    $ok = $messageType !== 'error';
+    http_response_code($ok ? 200 : $rwStatus);
+    echo json_encode(['ok' => $ok, 'message' => $message,
+        'text' => $ok ? ($_SESSION['ar_preview'][$key]['text'] ?? '') : ''], JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 // ==========================================
 // SECURITY WARNING SCREEN
@@ -736,6 +789,13 @@ $input = json_decode(
     <title>AI Report Rework | AARADHANAI</title>
 
     <style>
+        [hidden]{display:none!important}
+        .rw-live{margin-top:16px;padding:16px;border:1px solid #e7e5e4;border-radius:12px;background:#fafaf9}
+        .rw-live-head{display:flex;align-items:center;gap:12px}.rw-live-head>div{flex:1;min-width:0}.rw-live-head strong{font-size:14px}.rw-spinner{width:24px;height:24px;border:3px solid #e7e5e4;border-top-color:#b45309;border-radius:50%;animation:rwSpin .8s linear infinite;flex-shrink:0}.rw-track{height:5px;background:#e7e5e4;border-radius:10px;overflow:hidden;margin-top:12px}.rw-track span{display:block;width:35%;height:100%;background:#b45309;animation:rwSlide 1.5s ease-in-out infinite}.rw-live:not(.busy) .rw-spinner,.rw-live:not(.busy) .rw-track{display:none}.rw-live.failed{border-color:#fecaca;background:#fffafa}.rw-live.failed strong{color:#b91c1c}#rw-elapsed{font-size:12px;color:#78716c;white-space:nowrap}@keyframes rwSpin{to{transform:rotate(360deg)}}@keyframes rwSlide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}@media(prefers-reduced-motion:reduce){.rw-spinner,.rw-track span{animation:none}}
+        .rw-chart-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0;}
+        .rw-chart {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(65px,auto));border:1px solid #decba6;background:#fffdf8;}
+        .rw-chart > div {border:1px solid #decba6;padding:5px;white-space:pre-line;overflow-wrap:anywhere;font-size:11px;color:#50151f;}
+        @media(max-width:600px){.rw-chart-pair{grid-template-columns:1fr;}}
         .rw-page {
             max-width: 1400px;
             margin: auto;
@@ -1123,7 +1183,7 @@ $input = json_decode(
 
     <div class="flex-1 h-screen flex flex-col min-w-0 overflow-hidden">
 
-        <?php include __DIR__ . '/includes/topbar.php'; ?>
+        <?php include __DIR__ . '/includes/topbar.php'; $id = $rwRequestedId; ?>
 
         <main class="flex-1 overflow-y-auto p-4 sm:p-7">
 
@@ -1203,6 +1263,13 @@ $input = json_decode(
                     <!-- MAIN RECOVERY AREA -->
 
                     <div class="rw-stack">
+<section class="rw-card">
+<h2 class="rw-heading">Horoscope calculations</h2>
+<p id="rw-chart-status" class="rw-muted">Calculating saved birth details…</p>
+<div class="rw-chart-pair"><div><h3>D1 · Rasi</h3><div id="rw-d1" class="rw-chart"></div></div><div><h3>D9 · Navamsa</h3><div id="rw-d9" class="rw-chart"></div></div></div>
+<details><summary>Planetary positions, Dasha and transit</summary><pre id="rw-facts" class="rw-pre"></pre></details>
+</section>
+
 
                         <section class="rw-card">
 
@@ -1293,6 +1360,8 @@ $input = json_decode(
                                     </button>
 
                                 </form>
+<div id="rw-live" role="status" aria-live="polite" hidden class="rw-live"><div class="rw-live-head"><span class="rw-spinner" aria-hidden="true"></span><div><strong id="rw-live-title">Generating prediction</strong><p id="rw-live-note" class="rw-muted">Connecting to AI provider…</p></div><span id="rw-elapsed"></span></div><div class="rw-track"><span></span></div></div>
+
 
                                 <p class="rw-muted mt-3">
                                     Generated content will be available
@@ -1417,9 +1486,9 @@ $input = json_decode(
 
                         <!-- PREVIEW RESULT -->
 
-                        <?php if ($preview && $topic): ?>
+                        <?php if ($topic): ?>
 
-                            <section class="rw-card">
+                            <section id="rw-review" class="rw-card" <?= $preview ? '' : 'hidden' ?>>
 
                                 <h2 class="rw-heading">
                                     Review Prediction
@@ -1430,7 +1499,7 @@ $input = json_decode(
                                     before sending it to customer data.
                                 </p>
 
-                                <pre class="rw-pre"><?= arH($preview['text']) ?></pre>
+                                <pre id="rw-review-text" class="rw-pre"><?= arH($preview['text'] ?? '') ?></pre>
 
                                 <form method="post"
                                     action="<?= arH($actionUrl) ?>"
@@ -1505,6 +1574,15 @@ $input = json_decode(
                                 incomplete prediction topics.
 
                             </p>
+                            <div class="rw-info">
+                                <?php foreach ($allTopics as $index => $item):
+                                    $done = !in_array($item, $missing, true); ?>
+                                    <div class="rw-info-row" style="display:flex;gap:10px;align-items:flex-start;justify-content:space-between">
+                                        <span class="rw-muted"><?= ($index + 1) ?>. <?= arH($item) ?></span>
+                                        <span class="rw-badge <?= $done ? 'rw-success' : '' ?>" style="flex-shrink:0"><?= $done ? 'Saved' : ($item === $topic ? 'Current' : 'Waiting') ?></span>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
 
                         </section>
 
@@ -1947,29 +2025,61 @@ $input = json_decode(
 
 
         document.querySelectorAll('.rw-processing-form').forEach(form => {
-
-            form.addEventListener('submit', () => {
-
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
                 const button = form.querySelector('button[type="submit"]');
-
-                if (button) {
-
-                    button.disabled = true;
-
-                    button.textContent = 'Generating prediction...';
+                if (button.disabled) return;
+                const live = document.getElementById('rw-live'), title = document.getElementById('rw-live-title'), note = document.getElementById('rw-live-note'), elapsed = document.getElementById('rw-elapsed');
+                const review = document.getElementById('rw-review');
+                const original = button.innerHTML;
+                const payload = new FormData(form);
+                const facts = document.getElementById('rw-facts').textContent.trim();
+                if (facts.startsWith('Saturn house from natal Moon:')) payload.set('recovery_calculated_data', facts);
+                if (!payload.get('recovery_calculated_data') && !<?= json_encode(!empty($rwFacts)) ?>) {
+                    review.hidden = true; live.hidden = false; live.classList.add('failed');
+                    title.textContent = 'Horoscope calculation required';
+                    note.textContent = document.getElementById('rw-chart-status').textContent + ' Check saved birth details and the JavaScript path.';
+                    return;
+                }
+                const start = Date.now();
+                review.hidden = true;
+                live.hidden = false; live.classList.remove('failed'); live.classList.add('busy');
+                title.textContent = 'Generating prediction'; note.textContent = 'Sending horoscope calculations to the AI provider…'; elapsed.textContent = '0s';
+                button.disabled = true; button.textContent = 'Generating…';
+                const timer = setInterval(() => { const seconds = Math.floor((Date.now()-start)/1000); elapsed.textContent = seconds+'s';  }, 1000);
+                try {
+                    let result;
+                    for (let attempt = 1; attempt <= 3; attempt++) {
+                        title.textContent = 'Generating prediction · Attempt ' + attempt + ' of 3';
+                        note.textContent = 'Waiting for the AI response. Your horoscope remains on this page.';
+                        const response = await fetch(form.getAttribute('action'), {method:'POST',body:payload,credentials:'same-origin',headers:{'X-Requested-With':'XMLHttpRequest','Accept':'application/json'},cache:'no-store'});
+                        if (!(response.headers.get('content-type') || '').includes('application/json')) throw new Error('Unexpected server response. Check your admin session and try again.');
+                        result = await response.json();
+                        if (response.ok && result.ok && typeof result.text === 'string' && result.text.trim()) break;
+                        const temporary = response.status === 503 && typeof result.message === 'string' && result.message.startsWith('AI provider temporarily unavailable.');
+                        if (!temporary || attempt === 3) throw new Error(result.message || 'Prediction generation failed.');
+                        const delay = attempt === 1 ? 3 : 8;
+                        title.textContent = 'AI provider temporarily busy';
+                        for (let remaining = delay; remaining > 0; remaining--) {
+                            note.textContent = 'Automatic retry in ' + remaining + 's. Attempt ' + (attempt + 1) + ' of 3.';
+                            await new Promise(resolve => setTimeout(resolve, 1000));
+                        }
+                    }
+                    document.getElementById('rw-review-text').textContent = result.text;
+                    review.hidden = false; title.textContent = 'Prediction ready'; note.textContent = 'Review the result before sending it to customer data.';
+                    review.scrollIntoView({behavior:'smooth',block:'nearest'});
+                } catch(error) {
+                    live.classList.add('failed'); title.textContent = 'Unable to generate prediction'; note.textContent = error.message + ' You can retry without reloading this page.';
+                } finally {
+                    clearInterval(timer); live.classList.remove('busy'); button.disabled = false; button.innerHTML = original;
                 }
             });
         });
-
-
-        window.addEventListener('pageshow', event => {
-
-            if (event.persisted) {
-                window.location.reload();
-            }
-        });
     </script>
 
+<script type="application/json" id="rw-birth-json"><?= json_encode(['input' => $input, 'fields' => json_decode($report['form_config'] ?? '[]', true)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
+<script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
+<script src="<?= arH(rtrim(ADMIN_URL, '/')) ?>/javascripts/ai-rework.js"></script>
 </body>
 
 </html>
