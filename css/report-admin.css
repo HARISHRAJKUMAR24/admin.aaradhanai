@@ -1,0 +1,175 @@
+ .ar-heading {
+     display: flex;
+     justify-content: space-between;
+     gap: 16px;
+     padding: 4px 0 10px
+ }
+
+ .ar-heading h1 {
+     font-size: 26px;
+     font-weight: 750;
+     color: #292524;
+     margin: 5px 0
+ }
+
+ .ar-heading p {
+     font-size: 14px;
+     color: #78716c
+ }
+
+ .ar-eyebrow {
+     font-size: 10px;
+     letter-spacing: .14em;
+     font-weight: 700;
+     color: #b45309
+ }
+
+ .ar-toolbar,
+ .ar-recovery,
+ .ar-stat {
+     background: #fff;
+     border: 1px solid #e7e5e4;
+     border-radius: 16px;
+     padding: 18px
+ }
+
+ .ar-toolbar {
+     display: flex;
+     flex-wrap: wrap;
+     align-items: center;
+     gap: 10px;
+     margin-bottom: 12px
+ }
+
+ .ar-toolbar input,
+ .ar-toolbar select {
+     border: 1px solid #d6d3d1;
+     border-radius: 10px;
+     padding: 10px 12px;
+     background: #fcfbf9;
+     font-size: 14px;
+     min-width: 0
+ }
+
+ .ar-toolbar input {
+     flex: 1 1 220px
+ }
+
+ .ar-toolbar button,
+ .ar-pagination button {
+     border: 1px solid #e7e5e4;
+     border-radius: 8px;
+     padding: 9px 14px;
+     background: white;
+     font-weight: 600;
+     font-size: 13px
+ }
+
+ .ar-pagination {
+     display: flex;
+     align-items: center;
+     justify-content: space-between;
+     gap: 10px;
+     padding: 14px;
+     font-size: 13px
+ }
+
+ .ar-pagination button:disabled {
+     opacity: .4
+ }
+
+ .ar-table {
+     min-width: 680px;
+     border-collapse: collapse
+ }
+
+ .ar-table th {
+     background: #fafaf9;
+     color: #78716c;
+     font-size: 11px;
+     text-transform: uppercase;
+     letter-spacing: .04em
+ }
+
+ .ar-table td {
+     font-size: 13px;
+     overflow-wrap: anywhere
+ }
+
+ .ar-table tr[hidden] {
+     display: none !important
+ }
+
+ .ar-recovery {
+     background: #fcfbf9;
+     display: grid;
+     gap: 12px
+ }
+
+ .ar-recovery h3 {
+     font-weight: 700;
+     font-size: 17px
+ }
+
+ .ar-recovery textarea {
+     margin: 0 !important
+ }
+
+ .ar-recovery input[type=file] {
+     max-width: 100%;
+     font-size: 13px
+ }
+
+ .ar-btn {
+     border: 0;
+     cursor: pointer;
+     font-size: 13px
+ }
+
+ .ar-btn:hover {
+     background: #92400e
+ }
+
+ .ar-stat {
+     margin-bottom: 12px
+ }
+
+ .ar-stat strong {
+     display: block;
+     font-size: 26px;
+     color: #292524
+ }
+
+ .ar-stat span {
+     font-size: 12px;
+     color: #78716c
+ }
+
+ dialog {
+     width: min(92vw, 760px);
+     background: white;
+     border: 1px solid #e7e5e4;
+     overflow: auto
+ }
+
+ dialog::backdrop {
+     backdrop-filter: blur(3px)
+ }
+
+ @media(max-width:640px) {
+     .ar-toolbar>* {
+         width: 100%
+     }
+
+     .ar-heading h1 {
+         font-size: 22px
+     }
+
+     .ar-recovery {
+         padding: 12px
+     }
+
+     .ar-pagination {
+         flex-wrap: wrap
+     }
+ }

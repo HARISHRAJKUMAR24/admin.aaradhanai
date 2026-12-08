@@ -17,6 +17,10 @@ function respond($code, $message, $extra = [])
     exit;
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    respond(413, 'Request body could not be read. Check PHP post_max_size and upload limits.');
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respond(405, 'Method not allowed.');
 }
@@ -69,12 +73,13 @@ function postText($key, $default = '')
 
 function postJson($key)
 {
-    $value = json_decode(
-        postText($key),
-        true,
-        32,
-        JSON_THROW_ON_ERROR
-    );
+    $raw = postText($key);
+    if ($raw === '') throw new InvalidArgumentException('Missing configuration: ' . $key);
+    try {
+        $value = json_decode($raw, true, 128, JSON_THROW_ON_ERROR);
+    } catch (JsonException $e) {
+        throw new InvalidArgumentException('Invalid JSON in ' . $key . ': ' . $e->getMessage());
+    }
 
     if (!is_array($value)) {
         throw new InvalidArgumentException(
@@ -388,15 +393,8 @@ try {
 
     $systemPrompt = postText('system_prompt');
 
-    if (
-        !$languages ||
-        !$formConfig ||
-        !$topicsConfig ||
-        $systemPrompt === ''
-    ) {
-        throw new InvalidArgumentException(
-            'Languages, form fields, topics and system prompt are required.'
-        );
+    foreach (['languages' => $languages, 'form_config' => $formConfig, 'topics_config' => $topicsConfig, 'system_prompt' => $systemPrompt] as $fieldName => $value) {
+        if (!$value) throw new InvalidArgumentException('Required configuration is empty: ' . $fieldName);
     }
 
     if (
@@ -437,7 +435,7 @@ try {
 
     $fieldKeys = [];
 
-    foreach ($formConfig as $field) {
+    foreach ($formConfig as $index => $field) {
 
         $key = $field['key'] ?? '';
 
@@ -451,7 +449,7 @@ try {
             isset($fieldKeys[$key])
         ) {
             throw new InvalidArgumentException(
-                'Invalid or duplicate form field.'
+                'Invalid or duplicate form field at position ' . ($index + 1) . '. Use a unique key beginning with a letter, containing only letters, digits and underscores.'
             );
         }
 
@@ -462,14 +460,14 @@ try {
     // VALIDATE TOPICS
     // ======================================
 
-    foreach ($topicsConfig as &$topic) {
+    foreach ($topicsConfig as $index => &$topic) {
 
         if (
             !is_string($topic) ||
             trim($topic) === ''
         ) {
             throw new InvalidArgumentException(
-                'Invalid prediction topic.'
+                'Invalid prediction topic at position ' . ($index + 1) . '. Enter a non-empty text topic.'
             );
         }
 
@@ -490,7 +488,7 @@ try {
 
         if (!is_string($aiConfig[$key] ?? null)) {
             throw new InvalidArgumentException(
-                'Invalid AI configuration.'
+                'Invalid AI configuration field: ' . $key
             );
         }
     }
@@ -539,7 +537,7 @@ try {
             `additional_images`,
             `ai_api_key_encrypted`
         FROM `astro_domains`
-        WHERE `id` = :id
+        WHERE `id` = :id AND `trash_status` = 0
         LIMIT 1
         FOR UPDATE
     ");
@@ -778,7 +776,7 @@ try {
             `publish_from` = :publish_from,
             `publish_to` = :publish_to,
             `updated_by` = :updated_by
-        WHERE `id` = :id
+        WHERE `id` = :id AND `trash_status` = 0
     ");
 
     $stmt->execute([

@@ -227,7 +227,7 @@ $showWebsiteManagement =
 
                     <!-- Customers -->
 
-                    <?php if (canAccessPage('customers')): ?>
+                    <?php if (isSuperAdmin()): ?>
 
                         <li>
 
@@ -235,10 +235,10 @@ $showWebsiteManagement =
                                 class="flex items-center gap-3 px-3.5 py-2.5
                                        rounded-xl text-sm font-medium
                                        transition-colors duration-150
-                                       <?= activeMenu('customers') ?>">
+                                       <?= activeMenu(['customers','customerview']) ?>">
 
                                 <svg class="w-4 h-4 shrink-0
-                                            <?= activeIcon('customers') ?>"
+                                            <?= activeIcon(['customers','customerview']) ?>"
                                     fill="none"
                                     stroke="currentColor"
                                     stroke-width="1.9"
@@ -621,7 +621,46 @@ $showWebsiteManagement =
         <?php endif; ?>
 
 
-        <!-- ======================================
+        <?php if (isSuperAdmin()): ?>
+<div>
+    <p class="px-3.5 mb-2 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-stone-400">Report Management</p>
+    <ul class="space-y-1">
+    <?php
+    $reportNav = [
+        ['Subscription History','subscription-history',['subscription-history'],'M6 3h12v18l-3-2-3 2-3-2-3 2V3z M9 8h6 M9 12h6',[]],
+        ['Report Data','report-data',['report-data','data-view'],'M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6 M4 12c0 4 16 4 16 0',[]],
+        ['AI Errors','ai-errors',['ai-errors','ai-rework'],'M12 3 2 21h20L12 3z M12 9v5 M12 17h.01',[]],
+        ['Trash','astro-domains-trash',['astro-domains-trash'],'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7',[]]
+    ];
+    foreach ($reportNav as [$label,$route,$pages,$path,$children]):
+        $opened = in_array($currentPage,$pages,true);
+        $id = 'report-nav-' . $pages[0];
+    ?>
+    <li>
+    <?php if (!$children): ?>
+        <a href="<?= escapeHtml(adminUrl($route)) ?>" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors <?= activeMenu($pages) ?>">
+    <?php else: ?>
+        <button type="button" data-report-toggle aria-controls="<?= $id ?>" aria-expanded="<?= $opened?'true':'false' ?>" class="website-dropdown-toggle flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors <?= $opened?'bg-amber-50 text-amber-800':'text-stone-600 hover:bg-stone-100' ?>">
+    <?php endif; ?>
+        <svg class="w-4 h-4 shrink-0 <?= activeIcon($pages) ?>" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="<?= $path ?>"/></svg>
+        <span class="flex-1 min-w-0"><?= escapeHtml($label) ?></span>
+    <?php if (!$children): ?></a><?php else: ?>
+        <svg class="website-dropdown-arrow w-3.5 h-3.5 shrink-0 <?= $opened?'is-open':'' ?>" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div id="<?= $id ?>" class="website-dropdown-content <?= $opened?'is-open':'' ?>" <?= $opened?'':'inert' ?>>
+            <div class="website-dropdown-inner"><ul class="ml-5 pl-3 mt-1 space-y-1 border-l border-stone-200">
+            <?php foreach ($children as [$child,$link,$active]): ?>
+                <li><a href="<?= escapeHtml(adminUrl($link)) ?>" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-[13px] font-medium transition-colors <?= activeMenu($active) ?>"><svg class="w-4 h-4 shrink-0 <?= activeIcon($active) ?>" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6"/></svg><span class="min-w-0"><?= escapeHtml($child) ?></span></a></li>
+            <?php endforeach; ?>
+            </ul></div>
+        </div>
+    <?php endif; ?>
+    </li>
+    <?php endforeach; ?>
+    </ul>
+</div>
+<?php endif; ?>
+
+<!-- ======================================
              ADMINISTRATION
         ======================================= -->
 
@@ -768,4 +807,16 @@ $showWebsiteManagement =
         });
 
     })();
+</script>
+<script>
+document.querySelectorAll('[data-report-toggle]').forEach(button => {
+    const panel = document.getElementById(button.getAttribute('aria-controls'));
+    if (!panel) return;
+    button.addEventListener('click', () => {
+        const open = panel.classList.toggle('is-open');
+        button.setAttribute('aria-expanded', String(open));
+        panel.inert = !open;
+        button.querySelector('.website-dropdown-arrow')?.classList.toggle('is-open', open);
+    });
+});
 </script>

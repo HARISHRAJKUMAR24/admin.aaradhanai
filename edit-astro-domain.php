@@ -3,14 +3,21 @@ require_once __DIR__ . '/config/autoload.php';
 requireAdminLogin();
 // CHANGED: allow both Super Admin and Staff
 $admin = getAuthenticatedUser();
+if (!isSuperAdmin() && !canAccessPage('edit-astro-domain')) {
+    http_response_code(403);
+    exit('Access denied');
+}
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
+$_SESSION['domain_delete_csrf'] ??= bin2hex(random_bytes(32));
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 if (!$id || $id < 1) {
     http_response_code(400);
     exit('Invalid domain ID. Use astro-domain-edit.php?id=1');
 }
-$stmt = $db->prepare('SELECT id,name,slug,short_description,description,main_image,additional_images,mrp,actual_price,is_free,duration_months,duration_days,terms_conditions,publish_from,publish_to,languages,form_config,design_config,ai_config,topics_config,system_prompt,status,publish_status, (ai_api_key_encrypted IS NOT NULL AND ai_api_key_encrypted <> \'\') AS has_key FROM astro_domains WHERE id = ?');
+// Keep our own copy: included files (sidebar/topbar) may reuse the name $id.
+$domainId = (int)$id;
+$stmt = $db->prepare('SELECT id,name,slug,short_description,description,main_image,additional_images,mrp,actual_price,is_free,duration_months,duration_days,terms_conditions,publish_from,publish_to,languages,form_config,design_config,ai_config,topics_config,system_prompt,status,publish_status, (ai_api_key_encrypted IS NOT NULL AND ai_api_key_encrypted <> \'\') AS has_key FROM astro_domains WHERE id = ? AND trash_status = 0');
 $stmt->execute([$id]);
 $row = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$row) {
@@ -182,13 +189,27 @@ try {
         <?php include __DIR__ . '/includes/topbar.php'; ?>
         <main class="flex-1 overflow-y-auto p-4 sm:p-7">
             <div class="max-w-[1500px] mx-auto space-y-5 pb-10">
-                <h1 class="text-2xl font-bold text-stone-900">Edit Astro Domain</h1>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h1 class="text-2xl font-bold text-stone-900">Edit Astro Domain</h1>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a class="ad-btn" href="<?= htmlspecialchars(adminUrl('astro-domains'), ENT_QUOTES, 'UTF-8') ?>">Back</a>
+                        <?php if (isSuperAdmin()): ?>
+
+                            <form method="post" action="<?= htmlspecialchars(adminUrl('astro-domains'), ENT_QUOTES, 'UTF-8') ?>" onsubmit="return confirm('Move this domain to Trash? Unsaved changes will not be saved.');">
+                                <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['domain_delete_csrf'], ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="hidden" name="action" value="delete_domain">
+                                <input type="hidden" name="domain_id" value="<?= $domainId ?>">
+                                <button type="submit" class="px-3 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-semibold">Move to Trash</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </div>
                 <div class="flex flex-wrap gap-1 bg-white border border-stone-200 rounded-2xl p-2" id="adTabs">
                     <?php foreach (['general' => 'General', 'form' => 'Form Builder', 'ai' => 'AI Configuration', 'topics' => 'Topics', 'prompt' => 'System Prompt'] as $key => $label): ?>
                         <button type="button" class="ad-tab px-4 py-2.5 rounded-xl text-xs font-bold <?= $key === 'general' ? 'active' : '' ?>" data-tab="<?= $key ?>"><?= $label ?></button><?php endforeach; ?>
                 </div>
                 <form id="astroForm" enctype="multipart/form-data" class="space-y-5" novalidate data-endpoint="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/ajax/update-astro-domain.php', ENT_QUOTES) ?>">
-                    <input type="hidden" name="id" value="<?= (int)$id ?>"><input type="hidden" name="remove_image" value="0"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['astro_csrf'], ENT_QUOTES) ?>">
+                    <input type="hidden" name="id" value="<?= $domainId ?>"><input type="hidden" name="remove_image" value="0"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['astro_csrf'], ENT_QUOTES) ?>">
                     <section class="ad-panel ad-card" data-panel="general">
                         <h2 class="font-bold mb-5">General Information</h2>
                         <div class="grid md:grid-cols-2 gap-5">
@@ -295,7 +316,7 @@ try {
                     </section>
 
 
-                    <div class="ad-card flex flex-wrap items-center gap-3"><a class="ad-btn" href="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/astro-domain-test.php?id=' . $id, ENT_QUOTES) ?>">Test Saved Domain</a><button type="button" id="exportConfig" class="ad-btn">Export JSON</button><label class="ad-btn">Import JSON<input type="file" id="importConfig" accept="application/json,.json" hidden></label><span id="saveStatus" role="status" class="text-xs text-stone-600"></span><button type="submit" id="saveBtn" class="ml-auto bg-amber-700 hover:bg-amber-800 text-white rounded-xl px-6 py-3 text-sm font-bold disabled:opacity-50">Update Astro Domain</button></div>
+                    <div class="ad-card flex flex-wrap items-center gap-3"><a class="ad-btn" href="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/astro-domain-test.php?id=' . $domainId, ENT_QUOTES) ?>">Test Saved Domain</a><button type="button" id="exportConfig" class="ad-btn">Export JSON</button><label class="ad-btn">Import JSON<input type="file" id="importConfig" accept="application/json,.json" hidden></label><span id="saveStatus" role="status" class="text-xs text-stone-600"></span><button type="submit" id="saveBtn" class="ml-auto bg-amber-700 hover:bg-amber-800 text-white rounded-xl px-6 py-3 text-sm font-bold disabled:opacity-50">Update Astro Domain</button></div>
                 </form>
             </div>
         </main>
@@ -307,7 +328,7 @@ try {
     <script type="application/json" id="initialDomain">
         <?= $initialJson ?>
     </script>
-    <script src="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/javascripts/edit-astro-domain.js', ENT_QUOTES) ?>" defer></script>
+    <script src="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/javascripts/edit-astro-domain.js?v=' . (filemtime(__DIR__ . '/javascripts/edit-astro-domain.js') ?: 1), ENT_QUOTES) ?>" defer></script>
 </body>
 
 </html>

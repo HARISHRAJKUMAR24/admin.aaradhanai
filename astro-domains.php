@@ -17,29 +17,10 @@ $_SESSION['domain_delete_csrf'] ??= bin2hex(random_bytes(32));
 $notice = $_SESSION['domain_delete_notice'] ?? '';
 unset($_SESSION['domain_delete_notice']);
 
-// Only delete regular image files in the dedicated upload directory.
-function domainImagePaths(array $row): array
-{
-    $extra = json_decode($row['additional_images'] ?? '[]', true);
-    return array_filter(array_merge([$row['main_image'] ?? ''], is_array($extra) ? $extra : []), 'is_string');
-}
-function domainImageFile(string $path): ?string
-{
-    if (!preg_match('~\Auploads/astro-domains/[a-zA-Z0-9_./-]+\.(?:png|jpe?g|webp|gif|avif)\z~i', $path) || in_array('..', explode('/', $path), true)) return null;
-    $root = realpath(__DIR__ . '/uploads/astro-domains');
-    $file = realpath(__DIR__ . '/' . $path);
-    if (!$root || !$file || !str_starts_with($file, $root . DIRECTORY_SEPARATOR) || !is_file($file) || is_link(__DIR__ . '/' . $path)) return null;
-    return $file;
-}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!$canDelete) {
+    if (!$canDelete || !is_string($_POST['csrf'] ?? null) || !hash_equals($_SESSION['domain_delete_csrf'], $_POST['csrf'])) {
         http_response_code(403);
         exit('Access denied');
-    }
-    $token = $_POST['csrf'] ?? null;
-    if (!is_string($token) || !hash_equals($_SESSION['domain_delete_csrf'], $token)) {
-        http_response_code(403);
-        exit('Invalid security token');
     }
     $id = filter_var($_POST['domain_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if (!$id || ($_POST['action'] ?? '') !== 'delete_domain') {
@@ -47,52 +28,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit('Invalid request');
     }
     try {
-        $db->beginTransaction();
-        $q = $db->prepare('SELECT main_image, additional_images FROM astro_domains WHERE id = ? FOR UPDATE');
+        $q = $db->prepare('UPDATE astro_domains SET trash_status = 1 WHERE id = ? AND trash_status = 0');
         $q->execute([$id]);
-        $target = $q->fetch(PDO::FETCH_ASSOC);
-        if (!$target) throw new RuntimeException('Domain not found');
-        // Explicit permanent deletion: remove dependent reports first.
-        $table = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'customer_astro_reports'");
-        if ((int)$table->fetchColumn() > 0) {
-            $q = $db->prepare('DELETE FROM customer_astro_reports WHERE astro_domain_id = ?');
-            $q->execute([$id]);
-        }
-        $q = $db->prepare('DELETE FROM astro_domains WHERE id = ?');
-        $q->execute([$id]);
-        $db->commit();
-        $notice = 'Domain deleted successfully.';
-        try {
-            $shared = [];
-            foreach ($db->query('SELECT main_image, additional_images FROM astro_domains')->fetchAll(PDO::FETCH_ASSOC) as $other) {
-                foreach (domainImagePaths($other) as $path) {
-                    $file = domainImageFile($path);
-                    if ($file) $shared[$file] = true;
-                }
-            }
-            foreach (array_unique(domainImagePaths($target)) as $path) {
-                if ($path === '') continue;
-                $file = domainImageFile($path);
-                if (!$file || isset($shared[$file])) {
-                    $notice = 'Domain deleted. Some images were retained (shared, missing or unsafe path).';
-                    continue;
-                }
-                if (!@unlink($file)) $notice = 'Domain deleted. Some images could not be removed.';
-            }
-        } catch (Throwable $e) {
-            $notice = 'Domain deleted. Image cleanup could not be completed.';
-            error_log('Astro image cleanup failed');
-        }
+        $_SESSION['domain_delete_notice'] = $q->rowCount() ? 'Domain moved to Trash.' : 'Domain not found or already in Trash.';
     } catch (Throwable $e) {
-        if ($db->inTransaction()) $db->rollBack();
-        $notice = 'Unable to delete domain. Check the server error log.';
-        error_log('Astro domain deletion failed: ' . $e->getMessage());
+        error_log($e->getMessage());
+        $_SESSION['domain_delete_notice'] = 'Unable to move domain to Trash.';
     }
-    $_SESSION['domain_delete_notice'] = $notice;
     header('Location: ' . adminUrl('astro-domains'), true, 303);
     exit;
 }
-
+$trashCount = $canDelete ? (int)$db->query('SELECT COUNT(*) FROM astro_domains WHERE trash_status = 1')->fetchColumn() : 0;
 
 // ==========================================
 // FETCH ASTRO DOMAINS FROM DATABASE
@@ -113,6 +59,7 @@ $sql = "SELECT
             publish_status,
             updated_at
         FROM astro_domains
+        WHERE trash_status = 0
         ORDER BY id DESC";
 
 $stmt = $db->prepare($sql);
@@ -128,7 +75,7 @@ $counts = $db->query("
         SUM(publish_status = 'published') AS published_count,
         SUM(publish_status = 'draft') AS draft_count,
         SUM(status = 1) AS active_count
-    FROM astro_domains
+    FROM astro_domains WHERE trash_status = 0
 ")->fetch(PDO::FETCH_ASSOC);
 
 $langLabels = [
@@ -181,7 +128,13 @@ $langLabels = [
                         </h1>
                     </div>
 
-                    <div class="flex items-center gap-3 shrink-0">
+                    <div class="flex flex-wrap items-center gap-3 shrink-0">
+                        <?php if ($canDelete): ?>
+                            <a href="<?= htmlspecialchars(adminUrl('astro-domains-trash'), ENT_QUOTES, 'UTF-8') ?>" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-sm font-semibold">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6" />
+                                </svg> Trash (<?= $trashCount ?>)</a>
+                        <?php endif; ?>
                         <?php if ($canAdd): ?>
                             <a href="add-astro-domain.php"
                                 class="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-medium text-sm transition-colors duration-200">
@@ -390,11 +343,11 @@ $langLabels = [
                                                 Edit
                                             </a><?php endif; ?>
                                         <?php if ($canDelete): ?>
-                                            <form method="post" action="<?= htmlspecialchars(adminUrl('astro-domains'), ENT_QUOTES, 'UTF-8') ?>" onsubmit="return confirm('Permanently delete this domain, its customer reports and local payment records? This cannot be undone. Razorpay payments will not be refunded.');">
+                                            <form method="post" action="<?= htmlspecialchars(adminUrl('astro-domains'), ENT_QUOTES, 'UTF-8') ?>" onsubmit="return confirm('Move this domain to Trash?');">
                                                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['domain_delete_csrf'], ENT_QUOTES, 'UTF-8') ?>">
                                                 <input type="hidden" name="action" value="delete_domain">
                                                 <input type="hidden" name="domain_id" value="<?= $id ?>">
-                                                <button type="submit" class="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 text-[11px] font-semibold">Delete</button>
+                                                <button type="submit" class="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 text-[11px] font-semibold">Move to Trash</button>
                                             </form><?php endif; ?>
                                     </div>
                                 </div>

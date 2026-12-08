@@ -3079,6 +3079,19 @@
             formData.delete('languages[]');
             formData.delete('prompt_config');
 
+            // Domain ID: hidden field first, then the page URL (?id=).
+            const domainId = String(
+                form.elements.id?.value ||
+                new URLSearchParams(window.location.search).get('id') ||
+                ''
+            ).trim();
+
+            if (!/^[1-9][0-9]{0,18}$/.test(domainId)) {
+                throw new Error('Domain ID is missing. Reload the page and try again.');
+            }
+
+            formData.set('id', domainId);
+
             // General settings.
 
             generalKeys.forEach(key => {
@@ -3178,7 +3191,7 @@
                 result = JSON.parse(raw);
             } catch {
                 throw new Error(
-                    'Invalid server response. Check the PHP error log.'
+                    'HTTP ' + response.status + ': Invalid server response. Check the PHP error log.'
                 );
             }
 
@@ -3187,8 +3200,7 @@
                 !result.success
             ) {
                 throw new Error(
-                    result.message ||
-                    'Unable to update Astro Domain.'
+                    'HTTP ' + response.status + ': ' + (result.message || 'Unable to update Astro Domain.')
                 );
             }
 
