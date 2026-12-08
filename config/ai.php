@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // ==========================================
-// PREVENT DIRECT ACCESS
+// PREVENT DIRECT ACCESS admin panel
 // ==========================================
 
 if (
@@ -370,7 +370,15 @@ function generateAstroPrediction(
 
     // Admin recovery is restricted to Super Admin.
 
-    requireSuperAdmin();
+// Allow Super Admin and authorized AI recovery staff.
+
+requireAdminLogin();
+
+if (!isSuperAdmin() && !canAccessPage('ai-rework')) {
+    throw new RuntimeException(
+        'You do not have permission to recover AI predictions.'
+    );
+}
 
     $provider = astroAiProvider($provider);
 
