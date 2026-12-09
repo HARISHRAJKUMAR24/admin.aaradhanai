@@ -1,8 +1,14 @@
 <?php
-require_once __DIR__ . '/config/report-admin.php';
+require_once __DIR__ . '/config/autoload.php';
+requireAdminLogin();
+
+if (!isSuperAdmin() && !canAccessPage('ai-errors')) {
+    http_response_code(403);
+    exit('Access Denied.');
+}
+
 $page = 'ai-errors';
 $title = 'AI Errors & Missed Reports';
-arGuard('ai-errors');
 header('Cache-Control: no-store');
 
 function rdH($v): string
@@ -19,6 +25,29 @@ function rdDate($v): string
 function rdMoney($v): string
 {
     return '₹' . number_format((int)$v / 100, 2);
+}
+
+function rdExtractTopics(array $row): array
+{
+    $topics = [];
+    $decoded = json_decode((string)($row['topics_config'] ?? ''), true);
+
+    foreach (is_array($decoded) ? $decoded : [] as $item) {
+        $topic = is_string($item)
+            ? $item
+            : (
+                is_array($item) &&
+                ($item['enabled'] ?? true) !== false
+                ? ($item['title'] ?? null)
+                : null
+            );
+
+        if (is_string($topic) && trim($topic) !== '') {
+            $topics[] = trim($topic);
+        }
+    }
+
+    return array_values(array_unique($topics));
 }
 
 $rdRows = [];
@@ -56,7 +85,7 @@ $rdLanguages = [
 ];
 
 try {
-    $rdRows = arQuery(
+    $stmt = $db->query(
         "SELECT r.id AS report_id,r.id,r.ai_retry_after,r.customer_id,r.payment_status,
         r.subscription_status,r.amount_paise,r.language_code,r.created_at,r.paid_at,
         r.ai_error_status,d.topics_config,r.razorpay_order_id,r.razorpay_payment_id,
@@ -73,15 +102,31 @@ try {
           WHERE TRIM(result)<>'' GROUP BY report_id
         ) t ON t.report_id=r.id
         WHERE (r.ai_error_status=1 OR (r.ai_job_context IS NOT NULL AND r.created_at < UTC_TIMESTAMP()-INTERVAL 30 MINUTE))
-        ORDER BY r.id DESC",
-        []
+        ORDER BY r.id DESC"
+    );
+    $rawRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $topicStmt = $db->prepare(
+        "SELECT topic_hash
+         FROM customer_astro_report_topics
+         WHERE report_id = ?
+         AND TRIM(COALESCE(result, '')) <> ''"
     );
 
-    $rdRows = array_values(array_filter(array_map(function ($row) {
-        $row['missing_topics'] = count(arMissing($row));
-        $row['expected_topics'] = count(arTopics($row));
+    $rdRows = array_values(array_filter(array_map(static function (array $row) use ($topicStmt): array {
+        $expected = rdExtractTopics($row);
+        $topicStmt->execute([(int)($row['report_id'] ?? $row['id'] ?? 0)]);
+        $hashes = $topicStmt->fetchAll(PDO::FETCH_COLUMN);
+
+        $missing = array_values(array_filter(
+            $expected,
+            static fn($topic) => !in_array(hash('sha256', $topic), $hashes, true)
+        ));
+
+        $row['expected_topics'] = count($expected);
+        $row['missing_topics'] = count($missing);
         return $row;
-    }, $rdRows), fn($row) => ($row['missing_topics'] ?? 0) > 0));
+    }, $rawRows), static fn(array $row): bool => ($row['missing_topics'] ?? 0) > 0));
 
     foreach ($rdRows as $rdItem) {
         $status = (string)($rdItem['payment_status'] ?? '');
@@ -108,7 +153,7 @@ try {
 
 <head>
     <?php include __DIR__ . '/includes/header.php'; ?>
-    <title>AI Errors &amp; Missed Reports | AARADHANAI</title>
+    <title><?= getPageTitle('AI Errors & Missed Reports') ?></title>
     <style>
         .cu {
             max-width: 1360px;
@@ -666,7 +711,7 @@ try {
                                             <td>
                                                 <div class="cu-actions">
                                                     <a class="cu-btn cu-btn-sm cu-primary" href="<?= rdH(adminUrl('data-view') . '?id=' . (int)$rdItem['report_id']) ?>">View report</a>
-                                                    <a class="cu-btn cu-btn-sm cu-rework" href="<?= rdH(adminUrl('ai-rework') . '?id=' . (int)$rdItem['report_id']) ?>">Rework </a>
+                                                    <a class="cu-btn cu-btn-sm cu-rework" href="<?= rdH(adminUrl('ai-rework') . '?id=' . (int)$rdItem['report_id']) ?>">Rework</a>
                                                 </div>
                                             </td>
                                         </tr>

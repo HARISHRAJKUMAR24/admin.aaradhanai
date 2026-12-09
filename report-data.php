@@ -1,8 +1,14 @@
 <?php
-require_once __DIR__ . '/config/report-admin.php';
+require_once __DIR__ . '/config/autoload.php';
+requireAdminLogin();
+
+if (!isSuperAdmin() && !canAccessPage('report-data')) {
+    http_response_code(403);
+    exit('Access Denied.');
+}
+
 $page = 'report-data';
 $title = 'Generated Reports';
-arGuard('report-data');
 header('Cache-Control: no-store');
 
 function rdH($v): string
@@ -55,7 +61,7 @@ $rdLanguages = [
 ];
 
 try {
-    $rdRows = arQuery(
+    $stmt = $db->query(
         "SELECT r.id AS report_id,r.customer_id,r.payment_status,r.subscription_status,
         r.amount_paise,r.language_code,r.created_at,r.paid_at,r.ai_error_status,
         d.topics_config,r.razorpay_order_id,r.razorpay_payment_id,
@@ -72,9 +78,9 @@ try {
           FROM customer_astro_report_topics
           WHERE TRIM(result)<>'' GROUP BY report_id
         ) t ON t.report_id=r.id
-        ORDER BY r.id DESC",
-        []
+        ORDER BY r.id DESC"
     );
+    $rdRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($rdRows as $rdItem) {
         $status = (string)($rdItem['payment_status'] ?? '');
@@ -100,7 +106,7 @@ try {
 
 <head>
     <?php include __DIR__ . '/includes/header.php'; ?>
-    <title>Generated Reports | AARADHANAI</title>
+    <title><?= getPageTitle('Generated Reports') ?></title>
     <style>
         .cu {
             max-width: 1360px;
@@ -613,7 +619,7 @@ try {
                                             </td>
                                             <td data-label="Created date"><?= rdH(rdDate($rdWhen)) ?></td>
                                             <td>
-                                                <a class="cu-btn cu-btn-sm cu-primary" href="<?= rdH(adminUrl('data-view') . '?id=' . (int)$rdItem['report_id']) ?>">View report </a>
+                                                <a class="cu-btn cu-btn-sm cu-primary" href="<?= rdH(adminUrl('data-view') . '?id=' . (int)$rdItem['report_id']) ?>">View report</a>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>

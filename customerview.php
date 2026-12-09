@@ -1,8 +1,14 @@
 <?php
-require_once __DIR__ . '/config/report-admin.php';
+require_once __DIR__ . '/config/autoload.php';
+requireAdminLogin();
+
+if (!isSuperAdmin() && !canAccessPage('customerview')) {
+    http_response_code(403);
+    exit('Access Denied.');
+}
+
 $page = 'customerview';
 $title = 'Customer Details';
-arGuard('customerview');
 header('Cache-Control: no-store');
 
 function cvH($v): string
@@ -23,13 +29,12 @@ $cvError = false;
 
 try {
     if ($cvId) {
-        $cvCustomer = arQuery(
-            'SELECT id,name,mobile,email,status,created_at,last_login FROM customers WHERE id=?',
-            [$cvId]
-        )[0] ?? null;
+        $stmt = $db->prepare('SELECT id,name,mobile,email,status,created_at,last_login FROM customers WHERE id=?');
+        $stmt->execute([$cvId]);
+        $cvCustomer = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 
         if ($cvCustomer) {
-            $cvRows = arQuery(
+            $stmt = $db->prepare(
                 "SELECT r.id,r.input_json,r.payment_status,r.amount_paise,r.language_code,
                 r.created_at,r.ai_error_status,r.ai_retry_after,r.ai_job_context,
                 d.name AS domain,d.topics_config,
@@ -37,13 +42,38 @@ try {
                  WHERE t.report_id=r.id AND TRIM(t.result)<>'') AS saved_topics
                 FROM customer_astro_reports r
                 LEFT JOIN astro_domains d ON d.id=r.astro_domain_id
-                WHERE r.customer_id=? ORDER BY r.id DESC",
-                [$cvId]
+                WHERE r.customer_id=? ORDER BY r.id DESC"
+            );
+            $stmt->execute([$cvId]);
+            $cvRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $topicStmt = $db->prepare(
+                "SELECT topic_hash
+                 FROM customer_astro_report_topics
+                 WHERE report_id = ?
+                 AND TRIM(COALESCE(result, '')) <> ''"
             );
 
-            $cvRows = array_map(static function (array $row): array {
-                $missing = arMissing($row);
-                $expected = arTopics($row);
+            $cvRows = array_map(static function (array $row) use ($topicStmt): array {
+                $topics = [];
+                $decoded = json_decode((string)($row['topics_config'] ?? ''), true);
+                foreach (is_array($decoded) ? $decoded : [] as $item) {
+                    $topic = is_string($item)
+                        ? $item
+                        : (is_array($item) && ($item['enabled'] ?? true) !== false ? ($item['title'] ?? null) : null);
+                    if (is_string($topic) && trim($topic) !== '') {
+                        $topics[] = $topic;
+                    }
+                }
+                $expected = array_values(array_unique($topics));
+
+                $topicStmt->execute([(int)$row['id']]);
+                $hashes = $topicStmt->fetchAll(PDO::FETCH_COLUMN);
+                $missing = array_values(array_filter(
+                    $expected,
+                    static fn($topic) => !in_array(hash('sha256', $topic), $hashes, true)
+                ));
+
                 $row['missing_count'] = count($missing);
                 $row['expected_count'] = count($expected);
                 $hasFlaggedError = (int)($row['ai_error_status'] ?? 0) === 1;
@@ -83,6 +113,13 @@ $cvName = $cvAccount !== '' ? $cvAccount : ($cvSubmitted !== '' ? $cvSubmitted :
 $cvPaid = array_filter($cvRows, static fn($r) => ($r['payment_status'] ?? '') === 'paid');
 $cvPending = array_filter($cvRows, static fn($r) => ($r['payment_status'] ?? '') === 'pending');
 $cvAiErrorCount = count(array_filter($cvRows, static fn($r) => !empty($r['has_ai_issue'])));
+$cvFirstReworkId = 0;
+foreach ($cvRows as $cvRow) {
+    if (!empty($cvRow['has_ai_issue'])) {
+        $cvFirstReworkId = (int)($cvRow['id'] ?? 0);
+        break;
+    }
+}
 $cvPaidPaise = array_sum(array_map(static fn($r) => (int)($r['amount_paise'] ?? 0), $cvPaid));
 $cvLang = [
     'ta' => 'Tamil',
@@ -106,7 +143,7 @@ $cvLang = [
 
 <head>
     <?php include __DIR__ . '/includes/header.php'; ?>
-    <title>Customer Details | AARADHANAI</title>
+    <title><?= getPageTitle('Customer Details') ?></title>
     <style>
         .cu {
             max-width: 1360px;
@@ -402,6 +439,13 @@ $cvLang = [
             height: 20px;
         }
 
+        .cp-name-row {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
         .cp-name {
             font-size: 17px;
             line-height: 1.25;
@@ -409,6 +453,68 @@ $cvLang = [
             color: #1c1917;
             margin: 0;
             overflow-wrap: anywhere;
+        }
+
+        .cu-rework-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            color: #fff;
+            background: #15803d;
+            border: 1px solid #16a34a;
+            text-decoration: none;
+            white-space: nowrap;
+            box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.55);
+            animation: cuBadgeWave 2s infinite;
+        }
+
+        .cu-rework-badge:hover {
+            background: #166534;
+            color: #fff;
+        }
+
+        .cu-rework-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 999px;
+            background: #bbf7d0;
+            flex: none;
+            animation: cuDotPulse 1.4s infinite;
+        }
+
+        @keyframes cuBadgeWave {
+            0% {
+                box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.55);
+            }
+            70% {
+                box-shadow: 0 0 0 7px rgba(21, 128, 61, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(21, 128, 61, 0);
+            }
+        }
+
+        @keyframes cuDotPulse {
+            0%, 100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 0.45;
+                transform: scale(0.75);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .cu-rework-badge,
+            .cu-rework-dot {
+                animation: none;
+            }
         }
 
         .cp-grid {
@@ -598,7 +704,17 @@ $cvLang = [
                                     </svg>
                                 </div>
                                 <div style="min-width:0">
-                                    <h2 class="cp-name"><?= cvH($cvName) ?></h2>
+                                    <div class="cp-name-row">
+                                        <h2 class="cp-name"><?= cvH($cvName) ?></h2>
+                                        <?php if ($cvAiErrorCount > 0 && $cvFirstReworkId > 0): ?>
+                                            <a class="cu-rework-badge"
+                                               href="<?= cvH(adminUrl('ai-rework') . '?id=' . $cvFirstReworkId) ?>"
+                                               title="<?= cvH($cvAiErrorCount . ' report(s) need AI rework') ?>">
+                                                <span class="cu-rework-dot" aria-hidden="true"></span>
+                                                <span>Rework<?= $cvAiErrorCount > 1 ? ' (' . $cvAiErrorCount . ')' : '' ?></span>
+                                            </a>
+                                        <?php endif; ?>
+                                    </div>
                                     <div class="cu-muted">
                                         Customer #<?= (int)$cvId ?>
                                         <?= ($cvAccount === '' && $cvSubmitted !== '') ? ' · Name from latest report' : '' ?>
@@ -636,7 +752,7 @@ $cvLang = [
                             'Total reports' => number_format(count($cvRows)),
                             'Paid reports' => number_format(count($cvPaid)),
                             'AI errors' => number_format($cvAiErrorCount),
-                            'Recorded paid amount' => arMoney((int)$cvPaidPaise),
+                            'Recorded paid amount' => '₹' . number_format((int)$cvPaidPaise / 100, 2),
                         ];
                         foreach ($cvStats as $cvLabel => $cvValue):
                         ?>
@@ -713,7 +829,7 @@ $cvLang = [
                                                     <?= cvH(ucfirst($cvPayStatus)) ?>
                                                 </span>
                                             </td>
-                                            <td data-label="Amount"><?= cvH(arMoney((int)($cvItem['amount_paise'] ?? 0))) ?></td>
+                                            <td data-label="Amount"><?= cvH('₹' . number_format((int)($cvItem['amount_paise'] ?? 0) / 100, 2)) ?></td>
                                             <td data-label="Saved topics"><?= $cvSavedCount ?></td>
                                             <td data-label="AI status">
                                                 <?php if ($cvHasAiIssue): ?>
@@ -730,7 +846,7 @@ $cvLang = [
                                                 <div class="cu-actions">
                                                     <a class="cu-btn cu-btn-sm cu-primary" href="<?= cvH(adminUrl('data-view') . '?id=' . (int)$cvItem['id']) ?>">View report</a>
                                                     <?php if ($cvHasAiIssue): ?>
-                                                        <a class="cu-btn cu-btn-sm cu-rework" href="<?= cvH(adminUrl('ai-rework') . '?id=' . (int)$cvItem['id']) ?>">Rework </a>
+                                                        <a class="cu-btn cu-btn-sm cu-rework" href="<?= cvH(adminUrl('ai-rework') . '?id=' . (int)$cvItem['id']) ?>">Rework</a>
                                                     <?php endif; ?>
                                                 </div>
                                             </td>

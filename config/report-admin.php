@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 require_once __DIR__ . '/autoload.php';
 
 requireAdminLogin();
@@ -128,7 +130,6 @@ function arReport($id): array
     );
 
     if (!$rows) {
-
         if (!headers_sent()) {
             http_response_code(404);
         }
@@ -154,7 +155,6 @@ function arTable($heads, $rows): void
     echo '</tr></thead><tbody>';
 
     foreach ($rows as $row) {
-
         echo '<tr class="border-t hover:bg-amber-50">';
 
         foreach ($row as $cell) {
@@ -223,7 +223,6 @@ function arPackage($report, $topic): array
     ];
 
     foreach ($allowed as $key) {
-
         if (isset($input[$key])) {
             $safe[$key] = $input[$key];
         }
@@ -256,6 +255,101 @@ function arFingerprint($package): string
     return hash('sha256', arJson($package));
 }
 
+function arCurrentActorId(): ?int
+{
+    $admin = getAuthenticatedAdmin();
+    if ($admin && isset($admin['id'])) {
+        return (int)$admin['id'];
+    }
+
+    $staff = getAuthenticatedStaff();
+    if ($staff && isset($staff['id'])) {
+        return (int)$staff['id'];
+    }
+
+    return null;
+}
+
+function arSaveReworkDraft(
+    int $reportId,
+    int $customerId,
+    string $topic,
+    string $draftText,
+    string $source,
+    string $fingerprint
+): void {
+    global $db;
+
+    $dbSource = match ($source) {
+        'retry', 'ai' => 'ai',
+        'import' => 'import',
+        default => 'manual'
+    };
+
+    $stmt = $db->prepare("
+        INSERT INTO ai_report_rework_items
+            (report_id, customer_id, topic_hash, topic, draft_result, source, status, fingerprint, reworked_by)
+        VALUES
+            (?, ?, ?, ?, ?, ?, 'draft', ?, ?)
+        ON DUPLICATE KEY UPDATE
+            customer_id = VALUES(customer_id),
+            topic = VALUES(topic),
+            draft_result = VALUES(draft_result),
+            source = VALUES(source),
+            status = 'draft',
+            fingerprint = VALUES(fingerprint),
+            reworked_by = VALUES(reworked_by),
+            sent_at = NULL,
+            updated_at = CURRENT_TIMESTAMP()
+    ");
+
+    $stmt->execute([
+        $reportId,
+        $customerId,
+        hash('sha256', $topic),
+        $topic,
+        $draftText,
+        $dbSource,
+        $fingerprint,
+        arCurrentActorId()
+    ]);
+}
+
+function arGetReworkDraft(int $reportId, string $topic): ?array
+{
+    $rows = arQuery(
+        "SELECT id, report_id, customer_id, topic_hash, topic, draft_result, source, status, fingerprint, updated_at, sent_at
+         FROM ai_report_rework_items
+         WHERE report_id = ?
+           AND topic_hash = ?
+           AND status = 'draft'
+         LIMIT 1",
+        [$reportId, hash('sha256', $topic)]
+    );
+
+    return $rows[0] ?? null;
+}
+
+function arMarkReworkSent(int $reportId, string $topic): void
+{
+    global $db;
+
+    $stmt = $db->prepare("
+        UPDATE ai_report_rework_items
+        SET status = 'sent',
+            sent_at = UTC_TIMESTAMP(),
+            reworked_by = ?
+        WHERE report_id = ?
+          AND topic_hash = ?
+    ");
+
+    $stmt->execute([
+        arCurrentActorId(),
+        $reportId,
+        hash('sha256', $topic)
+    ]);
+}
+
 // ==========================================
 // VERIFY CURRENT ACCOUNT PASSWORD
 // ==========================================
@@ -271,7 +365,6 @@ function arVerifyExportPassword(string $password): bool
     }
 
     if (isSuperAdmin()) {
-
         $account = getAuthenticatedAdmin();
 
         $sql = "SELECT password
@@ -280,7 +373,6 @@ function arVerifyExportPassword(string $password): bool
                 AND status = 1
                 LIMIT 1";
     } else {
-
         $account = getAuthenticatedStaff();
 
         $sql = "SELECT password_hash
@@ -315,12 +407,10 @@ function arRevokeExportSession(): void
     $staff = getAuthenticatedStaff();
 
     if ($admin) {
-
         $table = 'admins';
         $account = $admin;
         $cookie = AUTH_COOKIE_NAME;
     } elseif ($staff) {
-
         $table = 'staff';
         $account = $staff;
         $cookie = STAFF_COOKIE_NAME;
@@ -358,11 +448,9 @@ function arRevokeExportSession(): void
     }
 
     if (session_status() === PHP_SESSION_ACTIVE) {
-
         $_SESSION = [];
 
         if (ini_get('session.use_cookies')) {
-
             $params = session_get_cookie_params();
 
             setcookie(session_name(), '', [

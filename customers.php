@@ -1,8 +1,14 @@
 <?php
-require_once __DIR__ . '/config/report-admin.php';
+require_once __DIR__ . '/config/autoload.php';
+requireAdminLogin();
+
+if (!isSuperAdmin() && !canAccessPage('customers')) {
+    http_response_code(403);
+    exit('Access Denied.');
+}
+
 $page = 'customers';
 $title = 'Customers';
-arGuard('customers');
 header('Cache-Control: no-store');
 
 function cuH($v): string
@@ -20,7 +26,7 @@ $cuRows = [];
 $cuError = false;
 
 try {
-    $cuRows = arQuery("SELECT c.id,c.name,c.mobile,c.email,c.status,c.created_at,c.last_login,
+    $stmt = $db->query("SELECT c.id,c.name,c.mobile,c.email,c.status,c.created_at,c.last_login,
         COALESCE(s.reports,0) AS reports, COALESCE(s.paid,0) AS paid,
         COALESCE(s.paid_amount,0) AS paid_amount,
         COALESCE(e.ai_error_reports,0) AS ai_error_reports,
@@ -49,7 +55,8 @@ try {
           FROM customer_astro_reports r
           GROUP BY r.customer_id
         ) e ON e.customer_id=c.id
-        ORDER BY c.id DESC", []);
+        ORDER BY c.id DESC");
+    $cuRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Throwable $e) {
     error_log('Customers query failed: ' . get_class($e));
     $cuError = true;
@@ -71,7 +78,7 @@ foreach ($cuRows as $cuRow) {
 
 <head>
     <?php include __DIR__ . '/includes/header.php'; ?>
-    <title>Customers | AARADHANAI</title>
+    <title><?= getPageTitle('Customers') ?></title>
     <style>
         .cu {
             max-width: 1360px;

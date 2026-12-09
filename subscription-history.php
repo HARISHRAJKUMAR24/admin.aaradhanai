@@ -1,8 +1,14 @@
 <?php
-require_once __DIR__ . '/config/report-admin.php';
+require_once __DIR__ . '/config/autoload.php';
+requireAdminLogin();
+
+if (!isSuperAdmin() && !canAccessPage('subscription-history')) {
+    http_response_code(403);
+    exit('Access Denied.');
+}
+
 $page = 'subscription-history';
 $title = 'Subscription History';
-arGuard('subscription-history');
 header('Cache-Control: no-store');
 
 function shH($v): string
@@ -53,7 +59,7 @@ $shLanguages = [
 ];
 
 try {
-    $shRows = arQuery(
+    $stmt = $db->query(
         "SELECT r.id AS report_id,r.customer_id,r.payment_status,r.subscription_status,
         r.amount_paise,r.language_code,r.created_at,r.paid_at,
         r.razorpay_order_id,r.razorpay_payment_id,
@@ -71,9 +77,9 @@ try {
           WHERE TRIM(result)<>'' GROUP BY report_id
         ) t ON t.report_id=r.id
         WHERE r.payment_status IN ('paid','free')
-        ORDER BY r.id DESC",
-        []
+        ORDER BY r.id DESC"
     );
+    $shRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($shRows as $shItem) {
         if (($shItem['payment_status'] ?? '') === 'paid') {
@@ -93,7 +99,7 @@ try {
 
 <head>
     <?php include __DIR__ . '/includes/header.php'; ?>
-    <title>Subscription History | AARADHANAI</title>
+    <title><?= getPageTitle('Subscription History') ?></title>
     <style>
         .cu {
             max-width: 1360px;
@@ -471,9 +477,7 @@ try {
             <section class="cu">
                 <header class="cu-head">
                     <div>
-                       
                         <h1>Subscription History</h1>
-                        
                     </div>
                     <a class="cu-btn cu-btn-sm" href="<?= shH(adminUrl('subscription-history')) ?>">Refresh</a>
                 </header>
