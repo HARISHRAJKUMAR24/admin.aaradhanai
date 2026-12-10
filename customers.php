@@ -22,6 +22,20 @@ function cuDate($v): string
     return $t === false ? 'Not available' : date('d M Y, h:i A', $t);
 }
 
+function cuDelivery($seconds): string
+{
+    if ($seconds === null) return 'Not recorded';
+    $n = (int)$seconds;
+    if ($n === 0) return 'Instant Report';
+    $parts = [];
+    foreach ([86400 => 'day', 3600 => 'hour', 60 => 'minute', 1 => 'second'] as $unit => $label) {
+        $count = intdiv($n, $unit);
+        if ($count > 0) $parts[] = $count . ' ' . $label . ($count === 1 ? '' : 's');
+        $n %= $unit;
+    }
+    return implode(' ', $parts);
+}
+
 $cuRows = [];
 $cuError = false;
 
@@ -30,12 +44,17 @@ try {
         COALESCE(s.reports,0) AS reports, COALESCE(s.paid,0) AS paid,
         COALESCE(s.paid_amount,0) AS paid_amount,
         COALESCE(e.ai_error_reports,0) AS ai_error_reports,
+        rt.delivery_seconds AS latest_delivery_seconds,
+        rd.name AS latest_delivery_domain,
         (SELECT JSON_UNQUOTE(JSON_EXTRACT(r.input_json,'$.name'))
          FROM customer_astro_reports r WHERE r.customer_id=c.id
          AND JSON_TYPE(JSON_EXTRACT(r.input_json,'$.name'))='STRING'
          AND TRIM(JSON_UNQUOTE(JSON_EXTRACT(r.input_json,'$.name'))) <> ''
          ORDER BY r.id DESC LIMIT 1) AS submitted_name
         FROM customers c
+        LEFT JOIN customer_astro_reports lr ON lr.id=(SELECT MAX(r2.id) FROM customer_astro_reports r2 WHERE r2.customer_id=c.id)
+        LEFT JOIN customer_report_times rt ON rt.report_id=lr.id AND rt.customer_id=c.id AND rt.astro_domain_id=lr.astro_domain_id
+        LEFT JOIN astro_domains rd ON rd.id=lr.astro_domain_id
         LEFT JOIN (
           SELECT customer_id, COUNT(*) reports,
           SUM(CASE WHEN payment_status='paid' THEN 1 ELSE 0 END) paid,
@@ -564,6 +583,7 @@ foreach ($cuRows as $cuRow) {
                                         <th>Customer</th>
                                         <th>Contact</th>
                                         <th>Reports</th>
+                                        <th>Latest delivery</th>
                                         <th>Paid amount</th>
                                         <th>Status</th>
                                         <th>Last login</th>
@@ -620,6 +640,12 @@ foreach ($cuRows as $cuRow) {
                                             <td data-label="Reports">
                                                 <strong><?= (int)($cuItem['reports'] ?? 0) ?></strong>
                                                 <div class="cu-muted"><?= (int)($cuItem['paid'] ?? 0) ?> paid</div>
+                                            </td>
+                                            <td data-label="Latest delivery">
+                                                <strong><?= cuH(cuDelivery($cuItem['latest_delivery_seconds'])) ?></strong>
+                                                <?php if (!empty($cuItem['latest_delivery_domain'])): ?>
+                                                    <div class="cu-muted"><?= cuH($cuItem['latest_delivery_domain']) ?></div>
+                                                <?php endif; ?>
                                             </td>
                                             <td data-label="Paid amount">₹<?= number_format((int)($cuItem['paid_amount'] ?? 0) / 100, 2) ?></td>
                                             <td data-label="Status">

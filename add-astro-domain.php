@@ -151,7 +151,7 @@ $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
             <div class="max-w-[1500px] mx-auto space-y-5 pb-10">
                 <h1 class="text-2xl font-bold text-stone-900">Astro Domain</h1>
                 <div class="flex flex-wrap gap-1 bg-white border border-stone-200 rounded-2xl p-2" id="adTabs">
-                    <?php foreach (['general' => 'General', 'form' => 'Form Builder', 'ai' => 'AI Configuration', 'topics' => 'Topics', 'prompt' => 'System Prompt'] as $key => $label): ?>
+                    <?php foreach (['general' => 'General', 'form' => 'Form Builder', 'ai' => 'AI Configuration', 'topics' => 'Topics', 'prompt' => 'System Prompt', 'report' => 'Report Time'] as $key => $label): ?>
                         <button type="button" class="ad-tab px-4 py-2.5 rounded-xl text-xs font-bold <?= $key === 'general' ? 'active' : '' ?>" data-tab="<?= $key ?>"><?= $label ?></button><?php endforeach; ?>
                 </div>
                 <form id="astroForm" enctype="multipart/form-data" class="space-y-5" novalidate>
@@ -188,10 +188,10 @@ $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
                                 <span class="text-sm font-bold text-stone-800">Customer Time Duration</span>
                                 <label class="flex items-center gap-2 text-sm font-semibold text-stone-700 cursor-pointer mt-3"><input type="checkbox" id="durationUnlimited" class="w-4 h-4 accent-amber-700" checked> No time limit</label>
                                 <div id="durationRow" class="grid sm:grid-cols-2 gap-4 mt-3">
-                                    <label><span class="ad-label">Duration</span><input class="ad-input" type="number" id="durationValue" min="1" max="9999" step="1" value="1"></label>
-                                    <label><span class="ad-label">Unit</span><select class="ad-input" id="durationUnit"><option value="days">Days</option><option value="months">Months</option></select></label>
+                                    <label><span class="ad-label">Duration Count *</span><input class="ad-input" type="number" id="durationValue" min="1" max="9999" step="1" value="1"></label>
+                                    <label><span class="ad-label">Duration Type *</span><select class="ad-input" id="durationUnit"><option value="days">Days</option><option value="months">Months</option><option value="years">Years</option><option value="mixed" hidden>Existing months + days</option></select></label>
                                 </div>
-                                <input type="hidden" name="duration_months" value="0"><input type="hidden" name="duration_days" value="0">
+                                <input type="hidden" name="duration_months" value="0"><input type="hidden" name="customer_duration" value=""><input type="hidden" name="customer_duration_unit" value=""><input type="hidden" name="duration_days" value="0">
                                 <p id="durationHint" class="text-xs text-stone-500 mt-3"></p>
                             </div>
                             <label class="md:col-span-2"><span class="ad-label">Terms &amp; Conditions</span><textarea class="ad-input" name="terms_conditions" rows="6" maxlength="20000" placeholder="Enter terms and conditions shown to the customer"></textarea></label>
@@ -259,6 +259,25 @@ $_SESSION['astro_csrf'] ??= bin2hex(random_bytes(32));
                         <h2 class="font-bold mb-4">Prediction Topics</h2>
                         <div class="flex gap-2"><input id="topicInput" class="ad-input" placeholder="Type any topic and press Enter"><button type="button" id="addTopic" class="ad-btn">Add</button></div>
                         <div id="topics" class="space-y-3 mt-4"></div>
+                    </section>
+                    <section class="ad-panel ad-card" data-panel="report" hidden>
+                        <h2 class="font-bold mb-4">Customer Report Time</h2>
+                        <p class="text-sm text-stone-500 mb-4">Choose when the customer receives the report. Select exactly one default delivery time. Instant is used if no default has been saved. Click Edit text to add a description to any option. Add extra delay options below.</p>
+                        <div id="reportTags" class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-5"></div>
+                        <div class="flex flex-wrap items-end gap-2 max-w-md">
+                            <label class="flex-1 min-w-[120px]"><span class="ad-label">Time</span>
+                                <input id="reportValue" type="number" class="ad-input" min="1" max="72" step="1" inputmode="numeric" placeholder="e.g. 30">
+                            </label>
+                            <label><span class="ad-label">Unit</span>
+                                <select id="reportUnit" class="ad-input">
+                                    <option value="min">Min</option>
+                                    <option value="hrs">Hrs</option>
+                                </select>
+                            </label>
+                            <label class="w-full"><span class="ad-label">Description (optional)</span><textarea id="reportText" class="ad-input" rows="2" maxlength="250" placeholder="Enter customer-facing description"></textarea></label>
+                            <button type="button" id="addReportTime" class="ad-btn">+ Add</button>
+                        </div>
+                        <p class="text-xs text-stone-500 mt-3">Minutes: 1–59. Hours: 1–72.</p>
                     </section>
 
 

@@ -64,7 +64,8 @@
             model: ''
         },
         topics_config: [],
-        system_prompt: ''
+        system_prompt: '',
+        report_time_config: [{ type: 'instant', text: '', is_default: true }]
     };
 
     let cfg = structuredClone(defaults);
@@ -91,6 +92,8 @@
         'publish_status',
         'duration_months',
         'duration_days',
+                'customer_duration',
+                'customer_duration_unit',
         'terms_conditions',
         'publish_from',
         'publish_to'
@@ -633,38 +636,36 @@
     // SCHEDULE + DURATION
     // ==========================================
 
-    // Duration: one number + unit (Days / Months). Saved into the two hidden fields.
+    // Years use the existing months column; preserve legacy mixed durations.
+    let legacyDuration = null;
     function applyDuration() {
         const unlimited = $('durationUnlimited').checked;
-        let v = Math.max(0, parseInt($('durationValue').value, 10) || 0);
         const unit = $('durationUnit').value;
-
-        if (unit === 'months') v = Math.min(v, 999);
-
-        $('durationValue').disabled = unlimited;
+        const input = $('durationValue');
+        input.max = unit === 'years' ? 83 : unit === 'months' ? 999 : 9999;
+        input.disabled = unlimited || unit === 'mixed';
         $('durationUnit').disabled = unlimited;
         $('durationRow').style.opacity = unlimited ? '0.5' : '1';
-
-        form.elements.duration_months.value = !unlimited && unit === 'months' ? v : 0;
-        form.elements.duration_days.value = !unlimited && unit === 'days' ? v : 0;
+        const v = Number(input.value);
+        form.elements.customer_duration.value = unlimited || unit === 'mixed' ? 0 : v;
+        form.elements.customer_duration_unit.value = unlimited ? 'unlimited' : unit;
+        form.elements.duration_months.value = unlimited ? 0 : unit === 'mixed' ? legacyDuration.m : unit === 'years' ? v * 12 : unit === 'months' ? v : 0;
+        form.elements.duration_days.value = unlimited ? 0 : unit === 'mixed' ? legacyDuration.d : unit === 'days' ? v : 0;
     }
 
     function loadDuration() {
         const m = Number(form.elements.duration_months.value) || 0;
         const d = Number(form.elements.duration_days.value) || 0;
-
-        if (!m && !d) {
-            $('durationUnlimited').checked = true;
-            $('durationValue').value = 1;
-            $('durationUnit').value = 'days';
-        } else if (!d) {
+        legacyDuration = {m, d};
+        $('durationUnlimited').checked = !m && !d;
+        $('durationUnit').value = m && d ? 'mixed' : m && m % 12 === 0 ? 'years' : m ? 'months' : 'days';
+        $('durationValue').value = m && d ? m : m && m % 12 === 0 ? m / 12 : m || d || 1;
+        const savedUnit = form.elements.customer_duration_unit.value;
+        const savedCount = Number(form.elements.customer_duration.value);
+        if (['days','months','years'].includes(savedUnit) && savedCount > 0) {
             $('durationUnlimited').checked = false;
-            $('durationValue').value = m;
-            $('durationUnit').value = 'months';
-        } else {
-            $('durationUnlimited').checked = false;
-            $('durationValue').value = m * 30 + d;
-            $('durationUnit').value = 'days';
+            $('durationUnit').value = savedUnit;
+            $('durationValue').value = savedCount;
         }
     }
 
@@ -678,15 +679,21 @@
         const m = Number(form.elements.duration_months.value) || 0;
         const d = Number(form.elements.duration_days.value) || 0;
         const parts = [];
-        if (m) parts.push(m + (m === 1 ? ' month' : ' months'));
+        if (m) parts.push($('durationUnit').value === 'years' ? (m / 12) + (m === 12 ? ' year' : ' years') : m + (m === 1 ? ' month' : ' months'));
         if (d) parts.push(d + (d === 1 ? ' day' : ' days'));
 
         $('durationHint').textContent = parts.length
             ? 'Customer access: ' + parts.join(' ') + '.'
-            : 'Leave 0 and 0 for no time limit.';
+            : 'No time limit.';
     }
 
     function readExtras() {
+        applyDuration();
+        const unit = $('durationUnit').value;
+        const count = Number($('durationValue').value);
+        if (!$('durationUnlimited').checked && unit !== 'mixed' && (!Number.isInteger(count) || count < 1 || count > Number($('durationValue').max))) {
+            throw new Error('Enter a valid positive duration count.');
+        }
         const months = form.elements.duration_months.value.trim() || '0';
         const days = form.elements.duration_days.value.trim() || '0';
 
@@ -2473,6 +2480,169 @@
         } draw();
     }
 
+    // ==========================================
+    // REPORT TIME
+    // ==========================================
+
+    const REPORT_MAX = { min: 59, hrs: 72 };
+
+    function normalizeReportTimes(value) {
+        const out = [{ type: 'instant', text: '', is_default: false }];
+        const seen = new Set();
+
+        (Array.isArray(value) ? value : []).forEach(item => {
+            if (!item) return;
+            const text = typeof item.text === 'string' ? Array.from(item.text.trim()).slice(0, 250).join('') : '';
+            if (item.type === 'instant') { out[0].text = text; out[0].is_default = item.is_default === true; return; }
+            if (item.type !== 'delay') return;
+
+            const unit = item.unit === 'hrs' ? 'hrs' : item.unit === 'min' ? 'min' : null;
+            const v = Number(item.value);
+
+            if (!unit || !Number.isInteger(v) || v < 1 || v > REPORT_MAX[unit]) return;
+
+            const total = unit === 'hrs' ? v * 60 : v;
+            if (seen.has(total) || out.length >= 21) return;
+
+            seen.add(total);
+            out.push({ type: 'delay', value: v, unit, text, is_default: item.is_default === true });
+        });
+
+        const chosen = out.findIndex(item => item.is_default);
+        out.forEach((item, i) => item.is_default = i === Math.max(0, chosen));
+        return out;
+    }
+
+    function reportTimes() {
+        const root = $('reportTags');
+        if (!root) return;
+
+        root.replaceChildren();
+        if (cfg.report_time_config.filter(item => item.is_default === true).length !== 1) cfg.report_time_config = normalizeReportTimes(cfg.report_time_config);
+
+        cfg.report_time_config.forEach((item, index) => {
+            const isInstant = item.type === 'instant';
+
+            const tag = el(
+                'span',
+                'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold ' +
+                (isInstant
+                    ? 'bg-amber-100 border-amber-600 text-amber-900'
+                    : 'bg-white border-stone-300 text-stone-800')
+            );
+
+            tag.append(document.createTextNode(
+                isInstant ? 'Instant' : item.value + ' ' + (item.unit === 'hrs' ? 'Hrs' : 'Min')
+            ));
+
+            if (item.is_default) {
+                tag.append(el('span', 'text-[10px] uppercase tracking-wide text-amber-800', 'Default'));
+            }
+            if (!isInstant) {
+                const x = el('button', 'w-5 h-5 rounded-full text-xs font-bold hover:bg-red-100', '×');
+                x.type = 'button';
+                x.setAttribute('aria-label', 'Remove ' + item.value + ' ' + item.unit);
+                x.onclick = () => change(() => {
+                    cfg.report_time_config.splice(index, 1);
+                    if (item.is_default) cfg.report_time_config[0].is_default = true;
+                });
+                tag.append(x);
+            }
+
+            const card = el('div', 'w-full border border-stone-200 rounded-xl p-3 bg-white');
+            const head = el('div', 'flex items-center justify-between gap-2 flex-wrap');
+            head.append(tag);
+            const edit = btn('Edit text', () => { editor.hidden = !editor.hidden; if (!editor.hidden) input.focus(); });
+            head.append(edit);
+            const choice = el('label', 'flex items-center gap-2 text-sm mt-3 cursor-pointer');
+            const radio = el('input');
+            radio.type = 'radio';
+            radio.name = 'report_default_ui';
+            radio.checked = item.is_default === true;
+            radio.onchange = () => change(() => cfg.report_time_config.forEach((option, i) => option.is_default = i === index));
+            choice.append(radio, document.createTextNode('Set as default'));
+            const preview = el('p', 'text-sm text-stone-600 mt-2 break-words', item.text || 'No description added');
+            const editor = el('div', 'mt-3');
+            editor.hidden = true;
+            const input = el('textarea', 'ad-input');
+            input.rows = 2;
+            input.maxLength = 250;
+            input.value = item.text || '';
+            input.placeholder = 'Enter customer-facing description';
+            input.setAttribute('aria-label', 'Delivery description');
+            input.addEventListener('input', () => {
+                if (!editor.dataset.changed) { checkpoint(); editor.dataset.changed = '1'; }
+                item.text = input.value;
+                preview.textContent = item.text || 'No description added';
+                touch();
+            });
+            editor.append(input, btn('Done', () => { editor.hidden = true; }));
+            card.append(head, preview, editor, choice);
+            root.append(card);
+        });
+    }
+
+    function addReportTime() {
+        const input = $('reportValue');
+        const unitSel = $('reportUnit');
+        if (!input || !unitSel) return;
+
+        const raw = input.value.trim();
+        const unit = unitSel.value === 'hrs' ? 'hrs' : 'min';
+
+        if (!/^\d{1,3}$/.test(raw) || Number(raw) < 1) {
+            dialog('Report Time', 'Enter a whole number (1 or more). Text is not allowed.');
+            return;
+        }
+
+        const value = Number(raw);
+
+        if (value > REPORT_MAX[unit]) {
+            dialog('Report Time', 'Maximum is ' + REPORT_MAX[unit] + ' ' + (unit === 'hrs' ? 'hours' : 'minutes') + '.');
+            return;
+        }
+
+        const total = unit === 'hrs' ? value * 60 : value;
+
+        const duplicate = cfg.report_time_config.some(item =>
+            item.type === 'delay' &&
+            (item.unit === 'hrs' ? item.value * 60 : item.value) === total
+        );
+
+        if (duplicate) {
+            dialog('Report Time', 'This time is already added.');
+            return;
+        }
+
+        if (cfg.report_time_config.length >= 21) {
+            dialog('Report Time', 'Maximum 20 extra options are allowed.');
+            return;
+        }
+
+        change(() => {
+            cfg.report_time_config.push({ type: 'delay', value, unit, text: $('reportText')?.value.trim() || '', is_default: false });
+        });
+
+        input.value = '';
+        if ($('reportText')) $('reportText').value = '';
+        input.focus();
+    }
+
+    if ($('addReportTime')) $('addReportTime').onclick = addReportTime;
+
+    if ($('reportValue')) {
+        $('reportValue').addEventListener('keydown', event => {
+            if (['e', 'E', '+', '-', '.', ','].includes(event.key)) {
+                event.preventDefault();
+                return;
+            }
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                addReportTime();
+            }
+        });
+    }
+
     function renderAll() {
         layers();
         design();
@@ -2482,6 +2652,7 @@
         topics();
         prompt();
         variables();
+        reportTimes();
 
         $('undo').disabled = !history.length;
 
@@ -2536,7 +2707,10 @@
                 structuredClone(cfg.topics_config),
 
             system_prompt:
-                cfg.system_prompt
+                cfg.system_prompt,
+
+            report_time_config:
+                normalizeReportTimes(cfg.report_time_config)
         };
     }
 
@@ -2738,6 +2912,8 @@
                 'Invalid system prompt.'
             );
         }
+
+        next.report_time_config = normalizeReportTimes(data.report_time_config);
 
         return next;
     }
@@ -3143,6 +3319,8 @@
                 'system_prompt',
                 cfg.system_prompt.trim()
             );
+
+            formData.set('report_time_config', JSON.stringify(normalizeReportTimes(cfg.report_time_config)));
 
             // Existing key is retained by PHP
             // when this field is empty.

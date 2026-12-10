@@ -17,7 +17,7 @@ if (!$id || $id < 1) {
 }
 // Keep our own copy: included files (sidebar/topbar) may reuse the name $id.
 $domainId = (int)$id;
-$stmt = $db->prepare('SELECT id,name,slug,short_description,description,main_image,additional_images,mrp,actual_price,is_free,duration_months,duration_days,terms_conditions,publish_from,publish_to,languages,form_config,design_config,ai_config,topics_config,system_prompt,status,publish_status, (ai_api_key_encrypted IS NOT NULL AND ai_api_key_encrypted <> \'\') AS has_key FROM astro_domains WHERE id = ? AND trash_status = 0');
+$stmt = $db->prepare('SELECT id,name,slug,short_description,description,main_image,additional_images,mrp,actual_price,is_free,duration_months,duration_days,customer_duration,customer_duration_unit,terms_conditions,publish_from,publish_to,languages,form_config,design_config,ai_config,topics_config,system_prompt,report_time_config,status,publish_status, (ai_api_key_encrypted IS NOT NULL AND ai_api_key_encrypted <> \'\') AS has_key FROM astro_domains WHERE id = ? AND trash_status = 0');
 $stmt->execute([$id]);
 $row = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$row) {
@@ -25,11 +25,13 @@ if (!$row) {
     exit('Astro Domain not found.');
 }
 try {
-    $initial = ['general' => array_intersect_key($row, array_flip(['name', 'slug', 'short_description', 'description', 'mrp', 'actual_price', 'status', 'publish_status', 'duration_months', 'duration_days', 'terms_conditions'])), 'system_prompt' => $row['system_prompt']];
+    $initial = ['general' => array_intersect_key($row, array_flip(['name', 'slug', 'short_description', 'description', 'mrp', 'actual_price', 'status', 'publish_status', 'duration_months', 'duration_days', 'customer_duration', 'customer_duration_unit', 'terms_conditions'])), 'system_prompt' => $row['system_prompt']];
     foreach (['publish_from', 'publish_to'] as $dk) {
         $initial['general'][$dk] = $row[$dk] ? date('Y-m-d\TH:i', strtotime($row[$dk])) : '';
     }
     foreach (['languages', 'form_config', 'design_config', 'ai_config', 'topics_config'] as $k) $initial[$k] = json_decode($row[$k], true, 512, JSON_THROW_ON_ERROR);
+    $rt = $row['report_time_config'] ? json_decode($row['report_time_config'], true) : null;
+    $initial['report_time_config'] = is_array($rt) ? $rt : [['type' => 'instant']];
     $initial['general']['languages'] = $initial['languages'];
     $initial['general']['is_free'] = (int)$row['is_free'];
     $initial['additional'] = [];
@@ -205,10 +207,10 @@ try {
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-1 bg-white border border-stone-200 rounded-2xl p-2" id="adTabs">
-                    <?php foreach (['general' => 'General', 'form' => 'Form Builder', 'ai' => 'AI Configuration', 'topics' => 'Topics', 'prompt' => 'System Prompt'] as $key => $label): ?>
+                    <?php foreach (['general' => 'General', 'form' => 'Form Builder', 'ai' => 'AI Configuration', 'topics' => 'Topics', 'prompt' => 'System Prompt', 'report' => 'Report Time'] as $key => $label): ?>
                         <button type="button" class="ad-tab px-4 py-2.5 rounded-xl text-xs font-bold <?= $key === 'general' ? 'active' : '' ?>" data-tab="<?= $key ?>"><?= $label ?></button><?php endforeach; ?>
                 </div>
-                <form id="astroForm" enctype="multipart/form-data" class="space-y-5" novalidate data-endpoint="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/ajax/update-astro-domain.php', ENT_QUOTES) ?>">
+                <form id="astroForm" enctype="multipart/form-data" class="space-y-5" novalidate data-endpoint="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/ajax/edit-astro-domain.php', ENT_QUOTES) ?>">
                     <input type="hidden" name="id" value="<?= $domainId ?>"><input type="hidden" name="remove_image" value="0"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['astro_csrf'], ENT_QUOTES) ?>">
                     <section class="ad-panel ad-card" data-panel="general">
                         <h2 class="font-bold mb-5">General Information</h2>
@@ -242,10 +244,13 @@ try {
                                 <span class="text-sm font-bold text-stone-800">Customer Time Duration</span>
                                 <label class="flex items-center gap-2 text-sm font-semibold text-stone-700 cursor-pointer mt-3"><input type="checkbox" id="durationUnlimited" class="w-4 h-4 accent-amber-700" checked> No time limit</label>
                                 <div id="durationRow" class="grid sm:grid-cols-2 gap-4 mt-3">
-                                    <label><span class="ad-label">Duration</span><input class="ad-input" type="number" id="durationValue" min="1" max="9999" step="1" value="1"></label>
-                                    <label><span class="ad-label">Unit</span><select class="ad-input" id="durationUnit"><option value="days">Days</option><option value="months">Months</option></select></label>
+                                    <label><span class="ad-label">Duration Count *</span><input class="ad-input" type="number" id="durationValue" min="1" max="9999" step="1" value="1"></label>
+                                    <label><span class="ad-label">Duration Type *</span><select class="ad-input" id="durationUnit">
+                                            <option value="days">Days</option>
+                                            <option value="months">Months</option><option value="years">Years</option><option value="mixed" hidden>Existing months + days</option>
+                                        </select></label>
                                 </div>
-                                <input type="hidden" name="duration_months" value="0"><input type="hidden" name="duration_days" value="0">
+                                <input type="hidden" name="duration_months" value="0"><input type="hidden" name="customer_duration" value=""><input type="hidden" name="customer_duration_unit" value=""><input type="hidden" name="duration_days" value="0">
                                 <p id="durationHint" class="text-xs text-stone-500 mt-3"></p>
                             </div>
                             <label class="md:col-span-2"><span class="ad-label">Terms &amp; Conditions</span><textarea class="ad-input" name="terms_conditions" rows="6" maxlength="20000" placeholder="Enter terms and conditions shown to the customer"></textarea></label>
@@ -314,9 +319,28 @@ try {
                         <div class="flex gap-2"><input id="topicInput" class="ad-input" placeholder="Type any topic and press Enter"><button type="button" id="addTopic" class="ad-btn">Add</button></div>
                         <div id="topics" class="space-y-3 mt-4"></div>
                     </section>
+                    <section class="ad-panel ad-card" data-panel="report" hidden>
+                        <h2 class="font-bold mb-4">Customer Report Time</h2>
+                        <p class="text-sm text-stone-500 mb-4">Choose when the customer receives the report. Select exactly one default delivery time. Instant is used if no default has been saved. Click Edit text to add a description to any option. Add extra delay options below.</p>
+                        <div id="reportTags" class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-5"></div>
+                        <div class="flex flex-wrap items-end gap-2 max-w-md">
+                            <label class="flex-1 min-w-[120px]"><span class="ad-label">Time</span>
+                                <input id="reportValue" type="number" class="ad-input" min="1" max="72" step="1" inputmode="numeric" placeholder="e.g. 30">
+                            </label>
+                            <label><span class="ad-label">Unit</span>
+                                <select id="reportUnit" class="ad-input">
+                                    <option value="min">Min</option>
+                                    <option value="hrs">Hrs</option>
+                                </select>
+                            </label>
+                            <label class="w-full"><span class="ad-label">Description (optional)</span><textarea id="reportText" class="ad-input" rows="2" maxlength="250" placeholder="Enter customer-facing description"></textarea></label>
+                            <button type="button" id="addReportTime" class="ad-btn">+ Add</button>
+                        </div>
+                        <p class="text-xs text-stone-500 mt-3">Minutes: 1–59. Hours: 1–72.</p>
+                    </section>
 
 
-                    <div class="ad-card flex flex-wrap items-center gap-3"><a class="ad-btn" href="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/astro-domain-test.php?id=' . $domainId, ENT_QUOTES) ?>">Test Saved Domain</a><button type="button" id="exportConfig" class="ad-btn">Export JSON</button><label class="ad-btn">Import JSON<input type="file" id="importConfig" accept="application/json,.json" hidden></label><span id="saveStatus" role="status" class="text-xs text-stone-600"></span><button type="submit" id="saveBtn" class="ml-auto bg-amber-700 hover:bg-amber-800 text-white rounded-xl px-6 py-3 text-sm font-bold disabled:opacity-50">Update Astro Domain</button></div>
+                    <div class="ad-card flex flex-wrap items-center gap-3"><a class="ad-btn" target="blank" href="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/astro-domain-test.php?id=' . $domainId, ENT_QUOTES) ?>">Test Saved Domain</a><button type="button" id="exportConfig" class="ad-btn">Export JSON</button><label class="ad-btn">Import JSON<input type="file" id="importConfig" accept="application/json,.json" hidden></label><span id="saveStatus" role="status" class="text-xs text-stone-600"></span><button type="submit" id="saveBtn" class="ml-auto bg-amber-700 hover:bg-amber-800 text-white rounded-xl px-6 py-3 text-sm font-bold disabled:opacity-50">Update Astro Domain</button></div>
                 </form>
             </div>
         </main>

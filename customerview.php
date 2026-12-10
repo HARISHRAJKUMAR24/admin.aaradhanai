@@ -22,6 +22,20 @@ function cvDate($v): string
     return $t === false ? 'Not available' : date('d M Y, h:i A', $t);
 }
 
+function cvDelivery($seconds): string
+{
+    if ($seconds === null) return 'Not recorded';
+    $n = (int)$seconds;
+    if ($n === 0) return 'Instant Report';
+    $parts = [];
+    foreach ([86400 => 'day', 3600 => 'hour', 60 => 'minute', 1 => 'second'] as $unit => $label) {
+        $count = intdiv($n, $unit);
+        if ($count > 0) $parts[] = $count . ' ' . $label . ($count === 1 ? '' : 's');
+        $n %= $unit;
+    }
+    return implode(' ', $parts);
+}
+
 $cvId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $cvCustomer = null;
 $cvRows = [];
@@ -38,10 +52,12 @@ try {
                 "SELECT r.id,r.input_json,r.payment_status,r.amount_paise,r.language_code,
                 r.created_at,r.ai_error_status,r.ai_retry_after,r.ai_job_context,
                 d.name AS domain,d.topics_config,
+                rt.delivery_seconds,
                 (SELECT COUNT(*) FROM customer_astro_report_topics t
                  WHERE t.report_id=r.id AND TRIM(t.result)<>'') AS saved_topics
                 FROM customer_astro_reports r
                 LEFT JOIN astro_domains d ON d.id=r.astro_domain_id
+                LEFT JOIN customer_report_times rt ON rt.report_id=r.id AND rt.customer_id=r.customer_id AND rt.astro_domain_id=r.astro_domain_id
                 WHERE r.customer_id=? ORDER BY r.id DESC"
             );
             $stmt->execute([$cvId]);
@@ -800,6 +816,7 @@ $cvLang = [
                                         <th>Report</th>
                                         <th>Service</th>
                                         <th>Language</th>
+                                        <th>Delivery time</th>
                                         <th>Payment</th>
                                         <th>Amount</th>
                                         <th>Saved topics</th>
@@ -824,6 +841,7 @@ $cvLang = [
                                             <td><strong>#<?= (int)$cvItem['id'] ?></strong></td>
                                             <td data-label="Service"><?= cvH($cvDomainLabel) ?></td>
                                             <td data-label="Language"><?= cvH($cvLangLabel) ?></td>
+                                            <td data-label="Delivery time"><strong><?= cvH(cvDelivery($cvItem['delivery_seconds'])) ?></strong></td>
                                             <td data-label="Payment">
                                                 <span class="cp-pill <?= in_array($cvPayStatus, ['paid', 'free'], true) ? 'good' : '' ?>">
                                                     <?= cvH(ucfirst($cvPayStatus)) ?>

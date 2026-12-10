@@ -99,6 +99,64 @@ function encodeJson($value)
     );
 }
 
+function cleanReportTimes($raw): array
+{
+    if (!is_array($raw) || !array_is_list($raw) || count($raw) > 21) {
+        throw new InvalidArgumentException('Invalid report time configuration.');
+    }
+
+    $out = [['type' => 'instant', 'text' => '', 'is_default' => false]];
+    $seen = [];
+
+    foreach ($raw as $item) {
+        if (!is_array($item)) {
+            throw new InvalidArgumentException('Invalid report time option.');
+        }
+
+        $type = $item['type'] ?? '';
+
+        $text = $item['text'] ?? '';
+        if (!is_string($text) || mb_strlen($text) > 250) {
+            throw new InvalidArgumentException('Report time text must be at most 250 characters.');
+        }
+        $text = trim($text);
+        $default = $item['is_default'] ?? false;
+        if (!is_bool($default)) throw new InvalidArgumentException('Invalid default selection.');
+        if ($type === 'instant') {
+            $out[0]['text'] = $text;
+            $out[0]['is_default'] = $default;
+            continue;
+        }
+
+        $unit = $item['unit'] ?? '';
+        $value = $item['value'] ?? null;
+
+        if (
+            $type !== 'delay' ||
+            !in_array($unit, ['min', 'hrs'], true) ||
+            !is_int($value) ||
+            $value < 1 ||
+            $value > ($unit === 'hrs' ? 72 : 59)
+        ) {
+            throw new InvalidArgumentException('Invalid report time option.');
+        }
+
+        $total = $unit === 'hrs' ? $value * 60 : $value;
+
+        if (isset($seen[$total])) {
+            continue;
+        }
+
+        $seen[$total] = true;
+        $out[] = ['type' => 'delay', 'value' => $value, 'unit' => $unit, 'text' => $text, 'is_default' => $default];
+    }
+
+    $count = count(array_filter($out, static fn($item) => $item['is_default']));
+    if ($count > 1) throw new InvalidArgumentException('Choose only one default report time.');
+    if ($count === 0) $out[0]['is_default'] = true;
+    return $out;
+}
+
 // Extract existing managed folder path (uploads/astro-domains/DD-MM-YYYY/<32-hex>)
 function extractManagedFolder(?string $mainImage, array $existingExtras): ?string
 {
@@ -282,6 +340,25 @@ try {
 
     $durationMonths = (int)$durationMonthsRaw;
     $durationDays = (int)$durationDaysRaw;
+    $durationUnit = postText('customer_duration_unit');
+    $durationCountRaw = postText('customer_duration');
+    if ($durationUnit === '') {
+        $durationUnit = $durationMonths && $durationDays ? 'mixed' : ($durationMonths ? 'months' : ($durationDays ? 'days' : 'unlimited'));
+        $durationCountRaw = (string)($durationUnit === 'mixed' ? 0 : ($durationMonths ?: $durationDays));
+    }
+    $limits = ['days'=>9999,'months'=>999,'years'=>83,'unlimited'=>0,'mixed'=>0];
+    if (!isset($limits[$durationUnit]) || !preg_match('/^\d{1,4}$/D', $durationCountRaw)) {
+        throw new InvalidArgumentException('Invalid customer duration.');
+    }
+    $durationCount = (int)$durationCountRaw;
+    if ($durationCount > $limits[$durationUnit] || ($limits[$durationUnit] > 0 && $durationCount < 1) || ($durationUnit === 'mixed' && (!$durationMonths || !$durationDays))) {
+        throw new InvalidArgumentException('Invalid customer duration count.');
+    }
+    if ($durationUnit !== 'mixed') {
+        $durationMonths = $durationUnit === 'years' ? $durationCount * 12 : ($durationUnit === 'months' ? $durationCount : 0);
+        $durationDays = $durationUnit === 'days' ? $durationCount : 0;
+    }
+
 
     $termsConditions = postText('terms_conditions');
 
@@ -390,6 +467,7 @@ try {
     unset($premiumField);
     $aiConfig = postJson('ai_config');
     $topicsConfig = postJson('topics_config');
+    $reportTimeConfig = cleanReportTimes(postJson('report_time_config'));
 
     $systemPrompt = postText('system_prompt');
 
@@ -761,6 +839,8 @@ try {
             `is_free` = :is_free,
             `duration_months` = :duration_months,
             `duration_days` = :duration_days,
+            `customer_duration` = :customer_duration,
+            `customer_duration_unit` = :customer_duration_unit,
             `terms_conditions` = :terms_conditions,
             `main_image` = :main_image,
             `additional_images` = :additional_images,
@@ -771,6 +851,7 @@ try {
             `ai_api_key_encrypted` = :ai_api_key_encrypted,
             `topics_config` = :topics_config,
             `system_prompt` = :system_prompt,
+            `report_time_config` = :report_time_config,
             `status` = :status,
             `publish_status` = :publish_status,
             `publish_from` = :publish_from,
@@ -789,6 +870,8 @@ try {
         'is_free' => $isFree ? 1 : 0,
         'duration_months' => $durationMonths,
         'duration_days' => $durationDays,
+        'customer_duration' => $durationCount,
+        'customer_duration_unit' => $durationUnit,
         'terms_conditions' => $termsConditions,
         'main_image' => $mainImage,
         'additional_images' => encodeJson($additionalImages),
@@ -799,6 +882,7 @@ try {
         'ai_api_key_encrypted' => $encryptedApiKey,
         'topics_config' => encodeJson($topicsConfig),
         'system_prompt' => $systemPrompt,
+        'report_time_config' => encodeJson($reportTimeConfig),
         'status' => (int)$status,
         'publish_status' => $publishStatus,
         'publish_from' => $publishFrom,
