@@ -17,7 +17,7 @@ if (!$id || $id < 1) {
 }
 // Keep our own copy: included files (sidebar/topbar) may reuse the name $id.
 $domainId = (int)$id;
-$stmt = $db->prepare('SELECT id,name,slug,short_description,description,main_image,additional_images,mrp,actual_price,is_free,duration_months,duration_days,customer_duration,customer_duration_unit,terms_conditions,publish_from,publish_to,languages,form_config,design_config,ai_config,topics_config,system_prompt,report_time_config,status,publish_status, (ai_api_key_encrypted IS NOT NULL AND ai_api_key_encrypted <> \'\') AS has_key FROM astro_domains WHERE id = ? AND trash_status = 0');
+$stmt = $db->prepare('SELECT id,name,slug,short_description,description,meta_title,meta_description,meta_keywords,main_image,additional_images,mrp,actual_price,is_free,duration_months,duration_days,customer_duration,customer_duration_unit,terms_conditions,publish_from,publish_to,languages,form_config,design_config,ai_config,topics_config,system_prompt,report_time_config,status,publish_status, (ai_api_key_encrypted IS NOT NULL AND ai_api_key_encrypted <> \'\') AS has_key FROM astro_domains WHERE id = ? AND trash_status = 0');
 $stmt->execute([$id]);
 $row = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$row) {
@@ -25,7 +25,7 @@ if (!$row) {
     exit('Astro Domain not found.');
 }
 try {
-    $initial = ['general' => array_intersect_key($row, array_flip(['name', 'slug', 'short_description', 'description', 'mrp', 'actual_price', 'status', 'publish_status', 'duration_months', 'duration_days', 'customer_duration', 'customer_duration_unit', 'terms_conditions'])), 'system_prompt' => $row['system_prompt']];
+    $initial = ['general' => array_intersect_key($row, array_flip(['name', 'slug', 'short_description', 'description', 'meta_title', 'meta_description', 'meta_keywords', 'mrp', 'actual_price', 'status', 'publish_status', 'duration_months', 'duration_days', 'customer_duration', 'customer_duration_unit', 'terms_conditions'])), 'system_prompt' => $row['system_prompt']];
     foreach (['publish_from', 'publish_to'] as $dk) {
         $initial['general'][$dk] = $row[$dk] ? date('Y-m-d\TH:i', strtotime($row[$dk])) : '';
     }
@@ -42,11 +42,17 @@ try {
         }
     }
     $initial['image'] = preg_match('~^uploads/astro-domains/[0-9-]+/[a-f0-9]+/main\.(png|jpg|jpeg|webp)$~D', $row['main_image'] ?? '') ? rtrim(ADMIN_URL, '/') . '/' . $row['main_image'] : '';
+    $adIC = $db->prepare('SELECT config_json FROM astro_domain_interconnect WHERE domain_id=?');
+    $adIC->execute([$domainId]);
+    $initial['interconnect_config'] = json_decode($adIC->fetchColumn() ?: '{}', true, 16, JSON_THROW_ON_ERROR);
     $initialJson = json_encode($initial, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
     http_response_code(500);
     exit('Saved domain configuration is invalid.');
 }
+$adRelatedStmt = $db->prepare('SELECT id,name FROM astro_domains WHERE trash_status=0 AND id<>? ORDER BY name,id');
+$adRelatedStmt->execute([$domainId]);
+$adRelatedChoices = $adRelatedStmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -182,6 +188,36 @@ try {
             }
         }
     </style>
+<style>
+/* Scoped form-only design overrides */
+.aa-design-scope[style*="--aad-inputBackground:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea) {background-color:var(--aad-inputBackground) !important;}
+.aa-design-scope[style*="--aad-inputTextColor:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea) {color:var(--aad-inputTextColor) !important;}
+.aa-design-scope[style*="--aad-inputPadding:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea) {padding-inline:var(--aad-inputPadding) !important;}
+.aa-design-scope[style*="--aad-borderWidth:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea) {border-width:var(--aad-borderWidth) !important;}
+.aa-design-scope[style*="--aad-labelColor:"] label {color:var(--aad-labelColor) !important;}
+.aa-design-scope[style*="--aad-labelSize:"] label {font-size:var(--aad-labelSize) !important;}
+.aa-design-scope[style*="--aad-labelWeight:"] label {font-weight:var(--aad-labelWeight) !important;}
+.aa-design-scope[style*="--aad-headingColor:"] h2 {color:var(--aad-headingColor) !important;}
+.aa-design-scope[style*="--aad-headingSize:"] h2 {font-size:var(--aad-headingSize) !important;}
+.aa-design-scope[style*="--aad-placeholderColor:"] :is(input,textarea)::placeholder {color:var(--aad-placeholderColor) !important;}
+.aa-design-scope[style*="--aad-textareaHeight:"] textarea {min-height:var(--aad-textareaHeight) !important;}
+.aa-design-scope[style*="--aad-focusColor:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea):focus-visible {outline-color:var(--aad-focusColor) !important;}
+.aa-design-scope[style*="--aad-focusWidth:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea):focus-visible {outline-width:var(--aad-focusWidth) !important;outline-style:solid;}
+.aa-design-scope[style*="--aad-controlSize:"] :is(input[type=radio],input[type=checkbox]):not([hidden]) {width:var(--aad-controlSize) !important;}
+.aa-design-scope[style*="--aad-controlSize:"] :is(input[type=radio],input[type=checkbox]):not([hidden]) {height:var(--aad-controlSize) !important;}
+.aa-design-scope[style*="--aad-buttonBackground:"] :is(#generate,#wizardNext,#wizardBack,button[data-aa-design-button]) {background-color:var(--aad-buttonBackground) !important;}
+.aa-design-scope[style*="--aad-buttonTextColor:"] :is(#generate,#wizardNext,#wizardBack,button[data-aa-design-button]) {color:var(--aad-buttonTextColor) !important;}
+.aa-design-scope[style*="--aad-buttonRadius:"] :is(#generate,#wizardNext,#wizardBack,button[data-aa-design-button]) {border-radius:var(--aad-buttonRadius) !important;}
+.aa-design-scope[style*="--aad-buttonHeight:"] :is(#generate,#wizardNext,#wizardBack,button[data-aa-design-button]) {min-height:var(--aad-buttonHeight) !important;}
+.aa-design-scope[style*="--aad-buttonFontSize:"] :is(#generate,#wizardNext,#wizardBack,button[data-aa-design-button]) {font-size:var(--aad-buttonFontSize) !important;}
+ .aa-design-scope[data-button-align="left"] :is(#generate,button[data-aa-design-button]){width:auto!important;margin-right:auto!important;display:block}
+.aa-design-scope[data-button-align="center"] :is(#generate,button[data-aa-design-button]){width:auto!important;margin-inline:auto!important;display:block}
+.aa-design-scope[data-button-align="right"] :is(#generate,button[data-aa-design-button]){width:auto!important;margin-left:auto!important;display:block}
+.aa-design-scope[data-button-align="stretch"] :is(#generate,button[data-aa-design-button]){width:100%!important}
+.aa-design-scope[data-form-shadow="none"]{box-shadow:none!important}.aa-design-scope[data-form-shadow="soft"]{box-shadow:0 4px 16px #0001}.aa-design-scope[data-form-shadow="strong"]{box-shadow:0 12px 36px #0002}
+@media(prefers-reduced-motion:no-preference){.aa-design-scope[data-form-animation="fade"]{animation:aaDesignFade .35s ease}.aa-design-scope[data-form-animation="rise"]{animation:aaDesignRise .35s ease}}@keyframes aaDesignFade{from{opacity:.3}to{opacity:1}}@keyframes aaDesignRise{from{opacity:.3;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+</style>
 </head>
 
 <body class="h-screen overflow-hidden flex bg-[#f6f4f0] text-[#1f242d]">
@@ -207,7 +243,7 @@ try {
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-1 bg-white border border-stone-200 rounded-2xl p-2" id="adTabs">
-                    <?php foreach (['general' => 'General', 'form' => 'Form Builder', 'ai' => 'AI Configuration', 'topics' => 'Topics', 'prompt' => 'System Prompt', 'report' => 'Report Time'] as $key => $label): ?>
+                    <?php foreach (['general' => 'General', 'form' => 'Form Builder', 'ai' => 'AI Configuration', 'topics' => 'Topics', 'prompt' => 'System Prompt', 'report' => 'Report Time', 'interconnect' => 'Inter-Connect Domains', 'seo' => 'SEO Settings'] as $key => $label): ?>
                         <button type="button" class="ad-tab px-4 py-2.5 rounded-xl text-xs font-bold <?= $key === 'general' ? 'active' : '' ?>" data-tab="<?= $key ?>"><?= $label ?></button><?php endforeach; ?>
                 </div>
                 <form id="astroForm" enctype="multipart/form-data" class="space-y-5" novalidate data-endpoint="<?= htmlspecialchars(rtrim(ADMIN_URL, '/') . '/ajax/edit-astro-domain.php', ENT_QUOTES) ?>">
@@ -286,6 +322,7 @@ try {
                                     <div class="flex gap-2 mt-4"><select id="componentType" class="ad-input" aria-label="Field type"></select><button type="button" id="addField" class="ad-btn whitespace-nowrap">+ Add Field</button></div>
                                     <div class="flex gap-2 mt-3"><button type="button" id="undo" class="ad-btn">Undo</button><button type="button" id="redo" class="ad-btn">Redo</button></div>
                                 </div>
+                                <div id="formJsonEditor" class="ad-card"></div>
                                 <div id="layers" class="space-y-4"></div>
                                 <details class="ad-card">
                                     <summary class="font-bold cursor-pointer">Form appearance & button</summary>
@@ -318,6 +355,21 @@ try {
                         <h2 class="font-bold mb-4">Prediction Topics</h2>
                         <div class="flex gap-2"><input id="topicInput" class="ad-input" placeholder="Type any topic and press Enter"><button type="button" id="addTopic" class="ad-btn">Add</button></div>
                         <div id="topics" class="space-y-3 mt-4"></div>
+                    </section>
+                    <section class="ad-panel ad-card" data-panel="seo" hidden>
+                        <h2 class="font-bold text-lg mb-2">SEO Settings</h2>
+                        <p class="text-sm text-stone-500 mb-5">Optional search metadata for this prediction. Leave blank to use the customer page defaults.</p>
+                        <div class="grid gap-4 min-w-0">
+                            <label class="block min-w-0"><span class="ad-label">Meta Title</span><input class="ad-input" name="meta_title" maxlength="255"><span class="text-xs text-stone-500">Recommended 50–60 characters.</span></label>
+                            <label class="block min-w-0"><span class="ad-label">Meta Description</span><textarea class="ad-input" name="meta_description" maxlength="500" rows="3"></textarea><span class="text-xs text-stone-500">Recommended 150–160 characters.</span></label>
+                            <label class="block min-w-0"><span class="ad-label">Meta Keywords</span><textarea class="ad-input" name="meta_keywords" maxlength="1000" rows="3"></textarea><span class="text-xs text-stone-500">Comma-separated keywords. Google does not use these for ranking.</span></label>
+                        </div>
+                    </section>
+                    <section class="ad-panel ad-card" data-panel="interconnect" hidden>
+                        <h2 class="font-bold mb-2">Inter-Connect Domains</h2>
+                        <p class="text-sm text-stone-500 mb-5">Choose related Astro Domains and customize the section title.</p>
+                        <div id="adInterconnect" class="space-y-4"></div>
+                        <script type="application/json" id="adInterconnectChoices"><?= json_encode($adRelatedChoices, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) ?></script>
                     </section>
                     <section class="ad-panel ad-card" data-panel="report" hidden>
                         <h2 class="font-bold mb-4">Customer Report Time</h2>

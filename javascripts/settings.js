@@ -174,6 +174,7 @@
 
     /* ---------- TABS (PERSISTS ACTIVE TAB) ---------- */
     function activateTab(tabName) {
+        if (!["general","branding","payment","tax","seo"].includes(tabName)) return;
         const tabBtn = document.querySelector('.st-tab[data-tab="' + tabName + '"]');
         const panel = document.getElementById("panel-" + tabName);
         if (!tabBtn || !panel) return;
@@ -499,6 +500,13 @@
             }
         }
 
+        for (const key of ["meta_title", "meta_description", "meta_keywords"]) {
+            const field = document.getElementById(key);
+            if (/[<>]/.test(field.value) || field.value.length > field.maxLength) {
+                activateTab("seo");
+                return showError("SEO fields must contain plain text within the character limit.", "SEO Settings");
+            }
+        }
         const activeTab = document.querySelector(".st-tab.active");
         if (activeTab?.dataset.tab) {
             try { localStorage.setItem("settingsActiveTab", activeTab.dataset.tab); } catch (err) { }
@@ -534,6 +542,16 @@
             });
     });
 
+    function updateSeoPreview() {
+        for (const key of ["meta_title", "meta_description", "meta_keywords"]) {
+            const field = document.getElementById(key);
+            document.getElementById(key + "_count").textContent = field.value.length + " / " + field.maxLength;
+        }
+        document.getElementById("seoPreviewTitle").textContent = document.getElementById("meta_title").value || document.getElementById("site_name").value;
+        document.getElementById("seoPreviewDescription").textContent = document.getElementById("meta_description").value || "No description configured.";
+    }
+    for (const key of ["meta_title", "meta_description", "meta_keywords", "site_name"]) document.getElementById(key).addEventListener("input", updateSeoPreview);
+    updateSeoPreview();
     /* ---------- INIT ---------- */
     applyTaxUIState();
     if (gstNumberInput) paintGstHint(validateGST(gstNumberInput.value));

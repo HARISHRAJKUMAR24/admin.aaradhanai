@@ -11,6 +11,9 @@ if (!isSuperAdmin() && !canAccessPage('user-guide')) {
 
 $page = 'user-guide';
 $title = 'User Guide';
+$siteName = getSiteSetting('site_name', 'AARADHANAI');
+$siteLogo = getSiteImageUrl('logo_image');
+
 
 /* ==========================================
    SAMPLE FORM JSON
@@ -143,6 +146,17 @@ $guideSampleJson = json_encode(
 ========================================== */
 
 $guidePrompts = [
+
+    'tool_astro' => 'Use my exported Add-on Tool JSON. For astronomical tools use dob and birth_time (IST), and include {{calculated_data}} in engine.system_prompt. Read calculated_data from the request JSON; its longitudes are already sidereal and indices zero based. If unavailable, return localized unavailable values matching output_schema. Do not invent positions or claim exact precision. Preserve all other settings. Return valid JSON only.',
+    'tool_form' => 'I use AARADHANAI Add-on Tools. Follow my current exported JSON exactly. Improve form_config and form_design only. Preserve field keys, types, option values, translations and required settings. Return valid JSON only, without executable code.',
+    'tool_output' => 'I use AARADHANAI Add-on Tools. Follow my exported output_schema and output_design. Create a premium responsive result layout using supported blocks and styles only. Every result key must match output_schema. Return only output_design JSON. Do not change AI settings or sample data.',
+    'tool_full' => 'Create an Add-on Tool using my current exported configuration as the exact reference. Preserve its structure, supported field types and AI mode. Update form_config, form_design, engine system_prompt, output_schema, output_design and sample_output consistently. All Add-on Tools must be free: is_free=1, mrp=0, actual_price=0; use draft or published only. Preserve the exported structure; do not add scheduled publication. Never include API keys or customer data. Return valid JSON only.',
+    'design' => <<<'PROMPT'
+I use the AARADHANAI Astro Domain Builder. I have attached my exported design JSON.
+Improve the existing form appearance with a clean, responsive, premium design.
+Use only properties supported by my exported design_config. Preserve existing fields, mappings, translations, AI settings and report topics.
+Return only a valid JSON object containing design_config and no other top-level keys. No Markdown or executable code.
+PROMPT,
 
     'form' => <<<'PROMPT'
 I am using the AARADHANAI Astro Domain Builder.
@@ -283,6 +297,187 @@ PROMPT
         .ug-hero-content {
             position: relative;
             z-index: 1;
+            padding-right: 170px;
+        }
+
+        /* 3D Animated Top-Right Logo with Inside Ring Glow Animation */
+        .ug-3d-stage {
+            position: absolute;
+            top: 20px;
+            right: 28px;
+            z-index: 3;
+            width: 152px;
+            height: 152px;
+            perspective: 900px;
+            pointer-events: none;
+        }
+
+        .ug-3d-card {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            animation: ugLogoFloat3D 6.5s ease-in-out infinite;
+        }
+
+        .ug-3d-halo {
+            position: absolute;
+            inset: 6px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(251, 191, 36, 0.34) 0%, rgba(180, 83, 9, 0.12) 62%, transparent 75%);
+            transform: translateZ(-8px);
+            animation: ugLogoHaloPulse 3.6s ease-in-out infinite;
+        }
+
+        .ug-3d-orbit {
+            position: absolute;
+            inset: 2px;
+            border-radius: 50%;
+            border: 1.5px dashed rgba(251, 191, 36, 0.55);
+            transform: translateZ(14px) rotateX(58deg);
+            animation: ugOrbitSpin 12s linear infinite;
+        }
+
+        .ug-3d-inner-ring {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            width: 124px;
+            height: 124px;
+            border-radius: 30px;
+            border: 2px solid rgba(254, 240, 138, 0.85);
+            box-shadow:
+                0 0 18px rgba(251, 191, 36, 0.75),
+                0 0 36px rgba(245, 158, 11, 0.45),
+                inset 0 0 14px rgba(254, 240, 138, 0.55);
+            transform: translateZ(20px);
+            animation: ugInnerRingGlow 2.8s ease-in-out infinite;
+        }
+
+        .ug-3d-logo-wrap {
+            position: relative;
+            z-index: 2;
+            width: 108px;
+            height: 108px;
+            margin: 22px auto;
+            border-radius: 26px;
+            padding: 7px;
+            background: linear-gradient(145deg, rgba(254, 240, 138, 0.95), rgba(217, 119, 6, 0.88), rgba(69, 26, 3, 0.96));
+            transform: translateZ(28px);
+            box-shadow:
+                0 16px 32px rgba(0, 0, 0, 0.55),
+                0 0 32px rgba(251, 191, 36, 0.48),
+                inset 0 1px 1px rgba(255, 255, 255, 0.7);
+        }
+
+        .ug-3d-logo-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: 20px;
+            background: #1c1917;
+            display: block;
+        }
+
+        @keyframes ugLogoFloat3D {
+
+            0%,
+            100% {
+                transform: rotateX(12deg) rotateY(-16deg) translateY(0px);
+            }
+
+            50% {
+                transform: rotateX(18deg) rotateY(16deg) translateY(-6px);
+            }
+        }
+
+        @keyframes ugLogoHaloPulse {
+
+            0%,
+            100% {
+                transform: translateZ(-8px) scale(0.96);
+                opacity: 0.75;
+            }
+
+            50% {
+                transform: translateZ(-4px) scale(1.12);
+                opacity: 1;
+            }
+        }
+
+        @keyframes ugOrbitSpin {
+            from {
+                transform: translateZ(14px) rotateX(58deg) rotateZ(0deg);
+            }
+
+            to {
+                transform: translateZ(14px) rotateX(58deg) rotateZ(360deg);
+            }
+        }
+
+        @keyframes ugInnerRingGlow {
+
+            0%,
+            100% {
+                transform: translateZ(20px) scale(0.97);
+                border-color: rgba(251, 191, 36, 0.65);
+                box-shadow:
+                    0 0 14px rgba(251, 191, 36, 0.5),
+                    0 0 28px rgba(245, 158, 11, 0.25),
+                    inset 0 0 10px rgba(251, 191, 36, 0.35);
+            }
+
+            50% {
+                transform: translateZ(24px) scale(1.04);
+                border-color: rgba(254, 249, 195, 1);
+                box-shadow:
+                    0 0 24px rgba(254, 240, 138, 0.95),
+                    0 0 46px rgba(245, 158, 11, 0.65),
+                    inset 0 0 18px rgba(254, 240, 138, 0.75);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .ug-hero {
+                display: flex;
+                flex-direction: column;
+                padding: 24px;
+            }
+
+            .ug-hero-content {
+                order: 2;
+                padding-right: 0;
+            }
+
+            .ug-3d-stage {
+                position: relative;
+                top: auto;
+                right: auto;
+                order: 1;
+                align-self: flex-end;
+                margin-bottom: 12px;
+                width: 118px;
+                height: 118px;
+            }
+
+            .ug-3d-inner-ring {
+                top: 10px;
+                left: 10px;
+                width: 98px;
+                height: 98px;
+                border-radius: 24px;
+            }
+
+            .ug-3d-logo-wrap {
+                width: 84px;
+                height: 84px;
+                margin: 17px auto;
+                border-radius: 21px;
+            }
+
+            .ug-3d-logo-wrap img {
+                border-radius: 15px;
+            }
         }
 
         .ug-icon {
@@ -548,7 +743,7 @@ PROMPT
             }
 
             .ug-hero {
-                padding: 24px;
+                padding: 20px;
             }
 
             .ug-code pre {
@@ -566,12 +761,128 @@ PROMPT
 
             .ug-page *,
             .ug-toast {
+                animation: none !important;
                 transition: none !important;
                 scroll-behavior: auto !important;
             }
 
         }
-    </style>
+
+        .ug-page {
+            --ug-primary: #8c5020;
+            --ug-border: #e5ded2;
+            color: #292524
+        }
+
+        .ug-brand {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 22px
+        }
+
+        .ug-brand strong {
+            display: block;
+            color: #fcd34d;
+            letter-spacing: .18em;
+            font-size: 12px;
+            font-weight: 700
+        }
+
+        .ug-brand small {
+            display: block;
+            color: #d6d3d1;
+            font-size: 11px;
+            letter-spacing: .08em;
+            margin-top: 5px
+        }
+
+        .ug-flow {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 18px
+        }
+
+        .ug-flow a {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 15px;
+            border: 1px solid var(--ug-border);
+            border-radius: 12px;
+            background: #fcfaf6;
+            text-decoration: none;
+            color: #39271d
+        }
+
+        .ug-flow a:hover {
+            border-color: #b98c51
+        }
+
+        .ug-flow span {
+            display: grid;
+            place-items: center;
+            width: 30px;
+            height: 30px;
+            background: #f0e1c7;
+            color: #81501f;
+            border-radius: 9px;
+            font-weight: 700
+        }
+
+        .ug-flow small {
+            font-size: 12px;
+            line-height: 1.6;
+            color: #706255
+        }
+
+        .ug-card {
+            box-shadow: 0 3px 12px #55331105
+        }
+
+        .ug-page a:focus-visible,
+        .ug-page button:focus-visible {
+            outline: 2px solid #a76b2d;
+            outline-offset: 3px
+        }
+
+        @media(max-width:1000px) {
+            .ug-flow {
+                grid-template-columns: repeat(2, minmax(0, 1fr))
+            }
+        }
+
+        @media(max-width:480px) {
+            .ug-flow {
+                grid-template-columns: 1fr
+            }
+
+            .ug-hero {
+                padding: 20px
+            }
+
+            .ug-prompt {
+                min-height: 260px
+            }
+        }
+    
+.ug-page {font-family:system-ui,sans-serif;min-width:0;--ug-border:#e6dfd5}
+.ug-card {padding:clamp(16px,2.5vw,30px);border-radius:18px;min-width:0;box-shadow:0 5px 24px #38230d06}
+.ug-card h2 {font-size:clamp(18px,2vw,23px);font-weight:750;letter-spacing:-.025em}
+.ug-intro {font-size:14px;color:#71665b;line-height:1.75;margin-top:8px}
+.ug-nav {display:flex;flex-wrap:wrap;gap:8px;padding:12px;background:#fff;border:1px solid var(--ug-border);border-radius:14px}
+.ug-nav a {padding:9px 13px;border-radius:8px;background:#f7f3ed;color:#68421f;font-size:13px;font-weight:650;text-decoration:none}
+.ug-nav a:hover {background:#efdfc6}
+.ug-module-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-top:20px}
+.ug-module {display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:18px;border:1px solid var(--ug-border);border-radius:13px;background:#fcfaf7;min-width:0}
+.ug-module h3 {font-weight:700;font-size:15px}.ug-module p {font-size:13px;line-height:1.65;color:#71665b;flex:1}
+.ug-flow-item {display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--ug-border);border-radius:12px;background:#fcfaf6;font-size:13px}
+.ug-code pre {max-width:100%;overflow:auto}.ug-code-header .ug-btn {color:#44403c}.ug-btn-primary {color:#fff!important}.ug-prompt {min-width:0;max-width:100%}
+@media(max-width:640px){.ug-nav {gap:6px}.ug-nav a {flex:1 1 42%;text-align:center}.ug-card .ug-btn {min-height:42px}.ug-hero-content {padding-right:0}.ug-code pre {white-space:pre-wrap;overflow-wrap:anywhere}.ug-tab {flex:1 1 42%}.ug-page {overflow-wrap:anywhere}}
+</style>
 
 </head>
 
@@ -610,7 +921,7 @@ PROMPT
                     </h1>
 
                     <p class="text-sm text-stone-500 mt-1">
-                        Learn how to create and customize Astro Domains.
+                        Learn how to create Astro Domains, Add-on Tools and customer experiences.
                     </p>
 
                 </div>
@@ -620,31 +931,36 @@ PROMPT
                 =========================== -->
 
                 <section class="ug-hero">
+                    <?php if ($siteLogo !== ''): ?>
+                        <div class="ug-3d-stage" aria-hidden="true">
+                            <div class="ug-3d-card">
+                                <div class="ug-3d-halo"></div>
+                                <div class="ug-3d-orbit"></div>
+                                <div class="ug-3d-inner-ring"></div>
+                                <div class="ug-3d-logo-wrap">
+                                    <img src="<?= escapeHtml($siteLogo) ?>" alt="<?= escapeHtml($siteName) ?> logo" onerror="this.closest('.ug-3d-stage').hidden=true">
+                                </div>
+                            </div>
+                        </div>
+                    <?php endif; ?>
 
                     <div class="ug-hero-content">
 
-                        <div class="text-[11px] font-semibold
-                                    tracking-[.2em] text-amber-300 mb-4">
-
-                            AARADHANAI HELP CENTER
-
+                        <div class="ug-brand">
+                            <div><strong><?= escapeHtml($siteName) ?> HELP CENTER</strong><small>ADMIN USER GUIDE</small></div>
                         </div>
 
                         <h2 class="text-2xl sm:text-3xl
                                    font-bold leading-tight">
 
-                            Astro Domain Builder Guide
+                            Astro Domains & Add-on Tools Guide
 
                         </h2>
 
                         <p class="text-sm text-stone-300
                                   max-w-2xl leading-7 mt-3">
 
-                            Create astrology services, customize
-                            customer forms and generate reusable
-                            JSON configurations with the help of AI.
-
-                            No coding knowledge required.
+                            Create astrology services and instant tools, customize forms and result designs, and reuse JSON configurations with AI assistance.
 
                         </p>
 
@@ -678,90 +994,68 @@ PROMPT
 
                 </section>
 
-                <!-- ==========================
-                     QUICK NAVIGATION
-                =========================== -->
-
-                <?php
-
-                $guideLinks = [
-
-                    [
-                        'Import JSON',
-                        'Create or update a configuration.',
-                        'ug-import',
-                        'M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5'
-                    ],
-
-                    [
-                        'Export JSON',
-                        'Save a reusable configuration.',
-                        'ug-export',
-                        'M12 3v13 M7 11l5 5 5-5 M4 16v5h16v-5'
-                    ],
-
-                    [
-                        'Design with AI',
-                        'Customize forms using AI.',
-                        'ug-ai',
-                        'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3z'
-                    ],
-
-                    [
-                        'Sample JSON',
-                        'Copy a ready-to-use example.',
-                        'ug-sample',
-                        'M8 6L2 12l6 6 M16 6l6 6-6 6 M14 4l-4 16'
-                    ]
-
-                ];
-
-                ?>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2
-                            xl:grid-cols-4 gap-4">
-
-                    <?php foreach ($guideLinks as $guideLink): ?>
-
-                        <a href="#<?= escapeHtml($guideLink[2]) ?>"
-                            class="ug-card ug-quick">
-
-                            <div class="ug-icon mb-4">
-
-                                <svg viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="1.7"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round">
-
-                                    <path d="<?= escapeHtml(
-                                                    $guideLink[3]
-                                                ) ?>" />
-
-                                </svg>
-
-                            </div>
-
-                            <h3 class="font-semibold text-stone-800">
-
-                                <?= escapeHtml($guideLink[0]) ?>
-
-                            </h3>
-
-                            <p class="text-xs text-stone-500
-                                      leading-6 mt-1">
-
-                                <?= escapeHtml($guideLink[1]) ?>
-
-                            </p>
-
-                        </a>
-
-                    <?php endforeach; ?>
-
-                </div>
-
+                <nav class="ug-nav" aria-label="Guide sections"><a href="#ug-tools">Add-on Tools</a><a href="#ug-data">AI workflow</a><a href="#ug-admin">Admin modules</a><a href="#ug-workflow">Astro Domains</a><a href="#ug-ai">AI prompts</a><a href="#ug-sample">Form examples</a><a href="#ug-check">JSON checker</a></nav><section class="ug-card" id="ug-tools">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <p class="text-xs font-semibold text-amber-800">ADD-ON TOOLS · BUILDER REFERENCE</p>
+                            <h2 class="text-xl font-bold mt-2">Create instant astrology tools</h2>
+                            <p class="text-sm text-stone-500 mt-2">Use the current tool export as your configuration reference.</p>
+                        </div><?php if (isSuperAdmin() || canAccessPage('addon-tools')): ?><a class="ug-btn ug-btn-primary" href="<?= escapeHtml(adminUrl('addon-tools')) ?>">Open Add-on Tools</a><?php endif; ?>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
+                        <?php foreach (
+                            [
+                                'General & publication' => 'Set name, unique slug, descriptions, terms and main image. All Add-on Tools are free. Choose Draft or Publish. Main image: JPEG, PNG or WebP, up to 3 MB.',
+                                'Icon configuration' => 'Choose None, Bootstrap class (bi-stars), Unicode (U+F79C), sanitized SVG or HTTPS SVG URL. Use an image for cards and an icon for compact lists where supported. Never paste scripts or event handlers.',
+                                'Form controls' => 'Use text, textarea, date, time, number, select, radio, location or checkbox. Each field needs a unique lowercase key, type and label. Set required, options and placeholder. Use string labels and placeholders; preserve translations only where supported by your current export. Location must resolve to a real place; do not hardcode coordinates.',
+                                'Form design' => 'Use the Form Builder visual controls or form_design JSON. Set title, buttonText, color, background, padding, radius, input colors and desktop/tablet/mobile columns where supported. Date controls support native or dropdown; time controls support native, dropdown or separate inputs, 12/24-hour display and minute intervals. Preview on mobile and desktop; preserve field keys.',
+                                'AI configuration & system prompt' => 'Configure provider, API base URL, model and encrypted API key. The PHP + JavaScript update supports Gemini, OpenAI, Anthropic, DeepSeek, Groq, Mistral, xAI, OpenRouter, Together and Perplexity. Use AI mode. Ask for JSON matching output_schema, selected language and supplied inputs. Never export credentials or invent horoscope calculations.',
+                                'Output schema & sample data' => 'Under Advanced result fields, define keys and data types. sample_output supplies demonstration values only; it does not run AI. Match each output block key to the schema.',
+                                'Output design' => 'Use text, number, heading, list, table, status or cards blocks. Set columns, gap, padding, radius, animation and colors. Block style can include labelSize, valueSize, gradientTo, depth and coin effect for number blocks. Apply the design in the editor, preview and click Save tool.',
+                                'Inter-Connect' => 'Choose related Astro Domains and tools, and set heading and subheading. Review links and publication status before release.',
+                                'Test & publish' => 'Save the tool, open Test Tool, check valid and invalid inputs, language, result mapping and mobile layout. Test the free customer flow and mobile unlock before publishing.',
+                                'Contacts & activity' => 'Ask Mobile is a separate tool setting. Review Add-on Tool Customers for collected contacts and activity tracking for usage events. Do not count tool contacts as registered customers or free Astro Domain reports.'
+                            ] as $heading => $description
+                        ): ?><div class="border border-stone-200 rounded-xl p-4 bg-stone-50">
+                                <h3 class="font-semibold text-sm"><?= escapeHtml($heading) ?></h3>
+                                <p class="text-sm text-stone-600 leading-7 mt-2"><?= escapeHtml($description) ?></p>
+                            </div><?php endforeach; ?>
+                    </div>
+                    <div class="ug-note mt-4">Tool JSON uses <code>form_design</code> and <code>output_design</code>; Astro Domains use <code>design_config</code>. Do not interchange these formats. Export a backup before editing.</div>
+                    <?php
+                    $toolExamples = [
+                        'Form fields' => ['form_config' => [['key' => 'dob', 'type' => 'date', 'label' => 'Date of Birth', 'required' => true, 'width' => 'half', 'dateStyle' => 'dropdown'], ['key' => 'birth_time', 'type' => 'time', 'label' => 'Birth Time (IST)', 'required' => true, 'width' => 'half', 'timeStyle' => 'separate', 'timeFormat' => '12', 'minuteInterval' => 1]]],
+                        'Form design' => ['form_design' => ['title' => 'Lucky Number Calculator', 'buttonText' => 'Find My Lucky Numbers', 'color' => '#641D2C', 'background' => '#FFF8EB', 'padding' => 20, 'radius' => 16]],
+                        'Result schema and sample' => ['output_schema' => ['number' => 'number', 'description' => 'string'], 'sample_output' => ['number' => 6, 'description' => 'Illustrative numerology interpretation.']],
+                        'Output design' => ['output_design' => ['title' => 'Your Lucky Number', 'color' => '#54290F', 'background' => '#FFF8EB', 'columns' => 1, 'blocks' => [['type' => 'number', 'key' => 'number', 'label' => 'Lucky Number', 'fullWidth' => true, 'style' => ['background' => '#54290F', 'gradientTo' => '#75431F', 'color' => '#FFE5A5', 'labelSize' => 13, 'valueSize' => 80, 'effect' => 'coin', 'depth' => true]], ['type' => 'text', 'key' => 'description', 'label' => 'Interpretation']]]]
+                    ]; ?>
+                    <h3 class="font-bold mt-6">Copy-ready JSON examples</h3>
+                    <p class="text-sm text-stone-500 mt-2">These are separate configuration fragments, not a complete import. For the raw form fields editor paste the form_config array only. For Advanced schema and sample editors paste each corresponding object separately.</p>
+                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4"><?php foreach ($toolExamples as $label => $example): ?><div class="ug-code min-w-0">
+                                <div class="ug-code-header"><span><?= escapeHtml($label) ?></span><button type="button" class="ug-btn" data-tool-copy>Copy JSON</button></div>
+                                <pre><?= escapeHtml(json_encode($example, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) ?></pre>
+                            </div><?php endforeach; ?></div>
+                </section>
+                <section class="ug-card" id="ug-data"><h2>AI data delivery &amp; future tools</h2><p class="ug-intro">PHP + JavaScript workflow · no Python installation required</p><div class="ug-flow"><?php foreach (['Dynamic form','Astronomy when available','PHP validation','AI system prompt','JSON result design'] as $i=>$step): ?><div class="ug-flow-item"><span><?= $i+1 ?></span><strong><?= escapeHtml($step) ?></strong></div><?php endforeach; ?></div><div class="ug-note mt-4">The latest supplied helper supports one birth profile using <code>dob</code> and <code>birth_time</code> in IST. Astronomy Engine 2.1.19 calculates approximate sidereal natal and transit positions in the browser. PHP validates shape and birth instant, not independent astronomical accuracy. Two-person charts, Lagna and Dasha require additional calculation support. Missing data must never be guessed.</div><h3 class="mt-5 font-bold">System prompt reference</h3><div class="ug-code mt-3"><div class="ug-code-header"><span>Copy into System Prompt</span><button type="button" class="ug-btn" data-tool-copy>Copy prompt</button></div><pre>Customer details: {{form_data}}
+Astronomical data: {{calculated_data}}
+Language: {{language}}
+Current date: {{current_date}}
+Current time: {{current_time}}
+Output schema: {{output_schema}}
+Use the supplied request JSON. Never invent missing facts.
+Return only the configured JSON keys in the requested language.</pre></div><p class="ug-intro mt-3">These placeholders refer to request JSON data; the adapter does not insert raw customer input into system instructions. General tools such as love percentage, friendship and dream interpretation can use dynamic inputs and prompts without a dedicated slug branch. Treat subjective scores as entertainment, not scientific measurements.</p></section>
+<section class="ug-card" id="ug-admin"><h2>Admin operations</h2><p class="ug-intro">Choose an available module. Access depends on your staff permissions.</p><div class="ug-module-grid"><?php foreach ([
+'index'=>['Dashboard','Review customer, revenue and report summaries.'], 'customers'=>['Customers','Review customer profiles and report history.'], 'customer-tracking'=>['Activity tracking','Filter activity and review customer journeys.'], 'subscription-history'=>['Subscriptions','Review subscription and payment history.'], 'manual-billing'=>['Manual billing','Verify customer and payment details before recording billing.'], 'astro-domains'=>['Astro Domains','Configure services, report topics, delivery and pricing.'], 'addon-tools'=>['Add-on Tools','Build, test and publish free instant tools.'], 'addon-tool-customers'=>['Tool contacts','Review captured mobile contacts separately from registered customers.'], 'report-data'=>['Report data','Review generated reports with authorized access.'], 'ai-errors'=>['AI errors','Review failed report jobs and retry using available controls.'], 'astro-domains-trash'=>['Trash','Review removed domains before restoring or deleting.'], 'discounts'=>['Discounts','Manage offers for eligible paid services.'], 'pages'=>['Pages','Manage website content pages.'], 'website-basic-settings'=>['Website basics','Manage website identity and basic configuration.'], 'website-builder'=>['Website Builder','Edit sections, preview responsive layouts and save.'], 'settings'=>['Settings','Review general, branding and available payment settings.'], 'staff'=>['Staff','Super admin only: manage staff access.']
+] as $route=>$item): ?><article class="ug-module"><h3><?= escapeHtml($item[0]) ?></h3><p><?= escapeHtml($item[1]) ?></p><?php if (($route==='staff' ? isSuperAdmin() : (isSuperAdmin() || canAccessPage($route)))): ?><a class="ug-btn" href="<?= escapeHtml(adminUrl($route)) ?>">Open module</a><?php endif; ?></article><?php endforeach; ?></div></section>
+<section class="ug-card" id="ug-workflow">
+                    <h2 class="text-lg font-bold">Astro Domains · Start here · 5 simple steps</h2>
+                    <div class="ug-flow">
+                        <?php foreach ([['Export', 'Open a domain and export the matching JSON.', '#ug-export'], ['Customize', 'Upload the export to AI and copy a prompt.', '#ug-ai'], ['Import', 'Use the matching import option.', '#ug-import'], ['Preview', 'Check mobile, desktop, languages and fields.', '#ug-sample'], ['Publish', 'Save, test and review publishing settings.', '#ug-import']] as $i => $step): ?>
+                            <a href="<?= escapeHtml($step[2]) ?>"><span><?= $i + 1 ?></span><strong><?= escapeHtml($step[0]) ?></strong><small><?= escapeHtml($step[1]) ?></small></a>
+                        <?php endforeach; ?>
+                    </div>
+                    <div class="ug-note mt-4"><strong>Only changing colors or layout?</strong> Use Import Design JSON with <code>design_config</code> only. Do not include <code>form_config</code>.</div>
+                </section>
                 <!-- ==========================
                      IMPORT & EXPORT
                 =========================== -->
@@ -771,7 +1065,7 @@ PROMPT
                     <section id="ug-import" class="ug-card">
 
                         <h2 class="text-lg font-bold text-stone-800">
-                            01. How to Import JSON
+                            1. How to Import JSON
                         </h2>
 
                         <p class="text-sm text-stone-500 mt-2 mb-4">
@@ -790,7 +1084,7 @@ PROMPT
 
                             [
                                 'Choose the import option',
-                                'Use Import JSON for a complete domain or Import form-only JSON for form design.'
+                                'Use Import JSON for a complete domain, Import form-only JSON for fields, or Import Design JSON for styling only.'
                             ],
 
                             [
@@ -876,7 +1170,7 @@ PROMPT
 
                             [
                                 'For design changes only',
-                                'Choose Export form-only JSON instead.'
+                                'Use the design-only export for styling, or Export form-only JSON for fields and layout.'
                             ],
 
                             [
@@ -920,8 +1214,7 @@ PROMPT
 
                         <div class="ug-success mt-4">
 
-                            Your builder exports configuration,
-                            not the stored AI API key.
+                            Review exported configuration before sharing.
                             Never share passwords, API keys
                             or customer personal information with AI.
 
@@ -976,6 +1269,7 @@ PROMPT
                                 Open Gemini
 
                             </a>
+                            <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer" class="ug-btn">Open Claude</a>
 
                         </div>
 
@@ -985,14 +1279,18 @@ PROMPT
                         role="tablist"
                         aria-label="AI prompt types">
 
+                        <?php foreach (['tool_form' => 'Tool Form', 'tool_output' => 'Tool Output Design', 'tool_full' => 'Complete Add-on Tool', 'tool_astro' => 'Astronomy Data'] as $key => $label): ?><button type="button" class="ug-tab" role="tab" aria-selected="false" aria-controls="ugPrompt" data-prompt="<?= escapeHtml($key) ?>"><?= escapeHtml($label) ?></button><?php endforeach; ?>
                         <button type="button"
                             class="ug-tab"
                             role="tab"
                             aria-selected="true"
                             aria-controls="ugPrompt"
-                            data-prompt="form">
+                            data-prompt="design">
+                            Design Only
+                        </button>
+                        <button type="button" class="ug-tab" role="tab" aria-selected="false" aria-controls="ugPrompt" data-prompt="form">
 
-                            Form Design
+                            Form Fields & Layout
 
                         </button>
 
@@ -1047,7 +1345,7 @@ PROMPT
                         aria-label="Editable AI prompt"
                         class="ug-prompt"
                         spellcheck="false"><?= escapeHtml(
-                                                $guidePrompts['form']
+                                                $guidePrompts['design']
                                             ) ?></textarea>
 
                     <div class="flex flex-wrap gap-2 mt-4">
@@ -1137,7 +1435,8 @@ PROMPT
                             </div>
 
                             <button type="button"
-                                id="ugDownloadJson"
+                                id="ugCopyDesign" class="ug-btn mt-4">Copy Design-only JSON</button>
+                            <button type="button" id="ugDownloadJson"
                                 class="ug-btn mt-4">
 
                                 Download Sample JSON
@@ -1425,7 +1724,7 @@ PROMPT
                      JSON VALIDATOR
                 =========================== -->
 
-                <section class="ug-card">
+                <section class="ug-card" id="ug-check">
 
                     <h2 class="text-lg font-bold text-stone-800">
 
@@ -1493,7 +1792,7 @@ PROMPT
                     <p class="text-xs text-stone-400 mt-4">
 
                         Validation checks JSON syntax and basic form
-                        structure only. The Astro Domain Builder
+                        structure only. The relevant builder
                         performs its own configuration validation.
 
                         Nothing entered here is saved to the database.
@@ -1519,7 +1818,7 @@ PROMPT
                         <details>
 
                             <summary>
-                                Can I use ChatGPT or Gemini?
+                                Can I use ChatGPT, Gemini or Claude?
                             </summary>
 
                             <p>
@@ -1540,8 +1839,7 @@ PROMPT
 
                             <p>
 
-                                Yes. Use Export form-only JSON and
-                                Import form-only JSON.
+                                Yes. Use Import Design JSON with only design_config.
 
                                 This avoids replacing AI configuration
                                 and report topics.
@@ -1665,7 +1963,7 @@ PROMPT
 
                 <div class="text-center text-xs text-stone-400 py-4">
 
-                    AARADHANAI · Astro Domain User Guide
+                    <?= escapeHtml($siteName) ?> · Administration User Guide
 
                 </div>
 
@@ -1709,8 +2007,13 @@ PROMPT
             );
 
             const sampleJson = $('ugJson').textContent;
+            const designJson = JSON.stringify({
+                design_config: JSON.parse(sampleJson).design_config
+            }, null, 4);
+            $('ugCopyDesign').addEventListener('click', () => copyText(designJson));
 
-            let currentPrompt = 'form';
+            document.querySelectorAll('[data-tool-copy]').forEach(b => b.addEventListener('click', () => copyText(b.closest('.ug-code').querySelector('pre').textContent)));
+            let currentPrompt = 'design';
             let toastTimer;
 
             /* ==================================
@@ -1982,6 +2285,30 @@ PROMPT
 
                 }
 
+                if (['form_design', 'output_design', 'output_schema', 'sample_output', 'engine', 'interconnect'].some(k => Object.hasOwn(data, k))) {
+                    for (const k of ['form_design', 'output_design', 'output_schema', 'sample_output', 'engine', 'interconnect'])
+                        if (Object.hasOwn(data, k) && (!data[k] || typeof data[k] !== 'object' || Array.isArray(data[k]))) throw Error('Invalid ' + k);
+                    if (data.form_config !== undefined) {
+                        const keys = new Set();
+                        if (!Array.isArray(data.form_config)) throw Error('Invalid form_config');
+                        for (const f of data.form_config) {
+                            if (!f || !/^[a-z][a-z0-9_]{0,63}$/.test(f.key || '') || keys.has(f.key) || !['text', 'textarea', 'date', 'time', 'number', 'select', 'radio', 'location', 'checkbox'].includes(f.type)) throw Error('Invalid or duplicate tool field');
+                            keys.add(f.key);
+                        }
+                    }
+                    if (data.output_design) {
+                        if (!Array.isArray(data.output_design.blocks) || !data.output_design.blocks.length) throw Error('Output design requires blocks');
+                        for (const b of data.output_design.blocks) {
+                            if (!b || !['number', 'text', 'heading', 'list', 'table', 'status', 'cards'].includes(b.type)) throw Error('Unsupported result block');
+                            if (b.type !== 'heading' && (!b.key || (data.output_schema && !Object.hasOwn(data.output_schema, b.key)))) throw Error('Invalid result key');
+                        }
+                    }
+                    return data;
+                }
+                if (Object.keys(data).length === 1 && Object.prototype.hasOwnProperty.call(data, 'design_config')) {
+                    if (!data.design_config || typeof data.design_config !== 'object' || Array.isArray(data.design_config)) throw new Error('Invalid design_config.');
+                    return data;
+                }
                 if (!Array.isArray(data.form_config)) {
 
                     throw new Error('Missing or invalid form_config.');
@@ -2075,8 +2402,7 @@ PROMPT
                     showResult(
                         true,
                         'Basic JSON validation passed. ' +
-                        data.form_config.length +
-                        ' form fields found. Preview and test in the builder.'
+                        (Array.isArray(data.form_config) ? data.form_config.length + ' form fields found.' : 'Configuration object found.') + ' Preview and test in the builder.'
                     );
 
                 } catch (error) {

@@ -1020,7 +1020,7 @@ function mbError(message, title = 'Unable to continue') {
           });input.addEventListener('keydown',e=>{if(e.key==='Escape'){++mbSearch;clearTimeout(mbTimer);mbSearchController?.abort();mbClose();}if(e.key==='ArrowDown'&&!mbList.hidden){e.preventDefault();mbList.querySelector('button')?.focus();}});
         }
         document.addEventListener('click',e=>{if(!mbList.contains(e.target)&&e.target!==$('mbName')&&e.target!==$('mbMobile')){++mbSearch;clearTimeout(mbTimer);mbSearchController?.abort();mbClose();}});
-        async function llm(user,signal){const context=JSON.parse(user);if(!mbOrder){const j=await mbCall('save',{name:$('mbName').value,mobile:$('mbMobile').value,email:$('mbEmail').value,customer_id:mbCustomer,method:$('mbMethod').value,payment_status:$('mbPayment').value,reference:$('mbReference').value,context,request_key:mbKey},signal);mbOrder=j.order_id;$('mbCustomerStatus').textContent='Billing saved #'+mbOrder;}const j=await mbCall('predict',{order_id:mbOrder,context},signal);return j.text;}
+        async function llm(user,signal){const context=JSON.parse(user);if(!mbOrder){if(!$('mbPaidConfirm').checked)throw Error('Confirm payment first.');const j=await mbCall('save',{name:$('mbName').value,mobile:$('mbMobile').value,email:$('mbEmail').value,customer_id:mbCustomer,method:$('mbMethod').value,payment_status:$('mbPayment').value,reference:$('mbReference').value,context,request_key:mbKey},signal);mbOrder=j.order_id;for(const id of ['mbMethod','mbReference','mbPaidConfirm'])$(id).disabled=true;$('mbCustomerStatus').textContent='Billing saved #'+mbOrder;}const j=await mbCall('predict',{order_id:mbOrder,context},signal);return j.text;}
         async function runAll() {
             if(mbBusy||mbOrder)return; mbBusy=true; let completed=0; $('mbSend').hidden=true; $('mbSend').disabled=true; $('generate').disabled=true;
             const {
@@ -1096,7 +1096,15 @@ function mbError(message, title = 'Unable to continue') {
                 if (ab === controller) $('ld').style.display = 'none'; mbBusy=false; if(!mbOrder) $('generate').disabled=false; if(mbOrder && S.length>0 && completed===S.length && !sig.aborted){$('mbSend').hidden=false;$('mbSend').disabled=false;$('mbSendStatus').textContent='All topics generated. Ready to send.';}
             }
         }
-        $('mbSend').onclick=async()=>{const b=$('mbSend');if(b.disabled||!mbOrder)return;if(!confirm('Publish this report to the selected customer account?'))return;b.disabled=true;try{const j=await mbCall('send',{order_id:mbOrder});b.textContent='Sent to Customer';$('mbSendStatus').textContent='Report published successfully · #'+j.report_id;}catch(e){b.disabled=false;$('mbSendStatus').textContent='';mbError(e.message,'Unable to send report');}};
+        $('mbSend').onclick=async()=>{const b=$('mbSend');if(b.disabled||!mbOrder)return;if(!confirm('Publish this report to the selected customer account?'))return;b.disabled=true;try{const j=await mbCall('send',{order_id:mbOrder});b.textContent='Saved to Customer';mbShareData=j.share;if(mbShareData && ['paid','free'].includes(mbShareData.payment)){$('mbShare').hidden=false;}$('mbSendStatus').textContent='Report published successfully · #'+j.report_id;}catch(e){b.disabled=false;$('mbSendStatus').textContent='';mbError(e.message,'Unable to send report');}};
+        let mbShareData=null;
+        function mbPaymentLines(s,l){const labels={ta:['பில்லிங் எண்','அறிக்கை எண்','கட்டண முறை','பரிவர்த்தனை எண்'],en:['Billing order','Report number','Payment method','Transaction reference'],hi:['बिलिंग क्रमांक','रिपोर्ट क्रमांक','भुगतान का तरीका','लेनदेन संदर्भ']}[l];const methods={cash:['ரொக்கம்','Cash','नकद'],gpay:['GPay','GPay','GPay'],phonepe:['PhonePe','PhonePe','PhonePe'],bank:['வங்கிப் பரிமாற்றம்','Bank transfer','बैंक ट्रांसफर'],razorpay:['Razorpay','Razorpay','Razorpay'],manual:['பிற முறை','Other','अन्य']};const i={ta:0,en:1,hi:2}[l];return [s.order_id?labels[0]+': '+s.order_id:'',s.report_id?labels[1]+': '+s.report_id:'',s.payment==='paid'&&methods[s.method]?labels[2]+': '+methods[s.method][i]:'',s.payment==='paid'&&s.reference?labels[3]+': '+s.reference:''].filter(Boolean);}
+
+        function mbShareGenerate(){const s=mbShareData,l=$('mbShareLang').value;if(!s||!['paid','free'].includes(s.payment))return;const t={ta:['வணக்கம்','சேவை','உங்கள் அறிக்கை பதிவு செய்யப்பட்டுள்ளது.','உங்கள் கட்டணம் பெறப்பட்டது.','கட்டணம் நிலுவையில் உள்ளது.','பதிவு செய்த மொபைல் எண்ணில் உள்நுழைந்து பிறந்த தேதியைத் தேர்வு செய்யுங்கள்.','நன்றி'],en:['Hello','Service','Your report has been saved.','Your payment has been received.','Payment is pending.','Sign in with your registered mobile number and select your birth date.','Thank you'],hi:['नमस्ते','सेवा','आपकी रिपोर्ट सहेज दी गई है।','आपका भुगतान प्राप्त हो गया है।','भुगतान लंबित है।','पंजीकृत मोबाइल नंबर से लॉग इन करें और जन्म तिथि चुनें।','धन्यवाद']}[l];$('mbShareText').value=[t[0]+' '+(s.name||'')+',',t[2],t[1]+': '+s.domain,s.payment==='paid'?t[3]+' ₹'+(s.amount_paise/100).toFixed(2):'',...mbPaymentLines(s,l),'https://aaradhanai.in/report/'+encodeURIComponent(s.slug),t[5],t[6]+', AARADHANAI'].filter(Boolean).join('\n\n');}
+        $('mbShare').onclick=()=>{if(!mbShareData||!['paid','free'].includes(mbShareData.payment))return;$('mbSharePhone').value=mbShareData.mobile||'';$('mbShareLang').value='ta';mbShareGenerate();$('mbShareDialog').showModal();};
+        $('mbShareLang').onchange=mbShareGenerate;
+        $('mbShareClose').onclick=()=>$('mbShareDialog').close();
+        $('mbShareOpen').onclick=()=>{let n=$('mbSharePhone').value.replace(/[\s()-]/g,'');if(/^\d{10}$/.test(n))n='+91'+n;if(!/^\+?[1-9]\d{7,14}$/.test(n)||!$('mbShareText').value.trim())return mbError('Valid mobile and message required.');window.open('https://wa.me/'+n.replace(/^\+/,'')+'?text='+encodeURIComponent($('mbShareText').value),'_blank','noopener,noreferrer');};
         $('stop').onclick = () => ab && ab.abort();
 
         function render(R, name, place, date, time, gender) {
@@ -1176,6 +1184,8 @@ function mbError(message, title = 'Unable to continue') {
                     updateStep();
                     throw Error((fields[invalid]?.f?.label || 'Required field') + ': ' + tr()[12]);
                 }
+                if (!$('mbPaidConfirm').checked) throw Error('Confirm receipt of payment before generating the report.');
+                if ($('mbMethod').value !== 'cash' && !$('mbReference').value.trim()) throw Error('Enter the actual payment transaction reference.');
                 if (ab) ab.abort();
                 submitted = Object.fromEntries([...controls].map(([k, get]) => [k, get()]));
                 const get = (mapping, keys, type) => {

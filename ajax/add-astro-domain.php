@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../config/autoload.php';
+require_once __DIR__ . '/../config/astro-interconnect.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -83,6 +84,83 @@ function postJson($key)
     }
 
     return $value;
+}
+
+// Reject explicit executable markup in design JSON only, not AI prompts.
+function inspectDesignSecurity($value): void
+{
+    if (is_array($value)) {
+        foreach ($value as $key => $item) {
+            inspectDesignSecurity($key);
+            inspectDesignSecurity($item);
+        }
+        return;
+    }
+    if (!is_string($value)) return;
+    $decoded = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    if (!preg_match('~<\s*/?\s*(?:script|iframe|object|embed)\b|<[^>]*\bon[a-z]+\s*=|^\s*javascript\s*:~i', $decoded)) return;
+    error_log('Astro form design: executable payload rejected; admin session terminated.');
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $p = session_get_cookie_params();
+        setcookie(session_name(), '', time()-42000, $p['path'], $p['domain'], $p['secure'], $p['httponly']);
+    }
+    session_destroy();
+    respond(403, 'Unsafe design content rejected. Please sign in again.', ['security_logout'=>true]);
+}
+
+function validateAstroFormDesign(array $design): array
+{
+    inspectDesignSecurity($design);
+    $limits = ['radius'=>[0,40],'height'=>[24,100],'gap'=>[0,50],'padding'=>[0,50],'fontSize'=>[10,30],'desktop'=>[1,4],'tablet'=>[1,4],'mobile'=>[1,2],'choiceColumns'=>[1,6],'choiceTabletColumns'=>[1,6],'choiceMobileColumns'=>[1,4],'choiceGap'=>[0,30],'choiceRadius'=>[0,40],'choiceIconSize'=>[20,64],'choiceMinHeight'=>[44,160]];
+    $advancedColors = ['inputBackground','inputTextColor','labelColor','buttonBackground','buttonTextColor','focusColor','headingColor','placeholderColor'];
+    $advancedLimits = ['inputPadding'=>[0,30],'labelSize'=>[10,30],'labelWeight'=>[100,900],'buttonRadius'=>[0,50],'buttonHeight'=>[32,100],'buttonFontSize'=>[10,30],'headingSize'=>[14,48],'borderWidth'=>[0,4],'textareaHeight'=>[40,300],'focusWidth'=>[0,6],'controlSize'=>[12,32]];
+    foreach ($design as $key => $value) {
+        if (in_array($key, $advancedColors, true) || isset($advancedLimits[$key]) || in_array($key, ['buttonAlign','formShadow','formAnimation'], true)) {
+            $allowed = ['buttonAlign'=>['left','center','right','stretch'],'formShadow'=>['none','soft','strong'],'formAnimation'=>['none','fade','rise']];
+            $ok = $value === null || (in_array($key,$advancedColors,true) ? (is_string($value) && preg_match('/^#[0-9a-f]{6}$/iD',$value)) : (isset($advancedLimits[$key]) ? (is_int($value) && $value >= $advancedLimits[$key][0] && $value <= $advancedLimits[$key][1]) : in_array($value,$allowed[$key],true)));
+            if (!$ok) throw new InvalidArgumentException('Invalid design property: '.$key);
+            continue;
+        }
+        $valid = false;
+        if (in_array($key, ['color','background','textColor','borderColor'], true)) {
+            $valid = is_string($value) && preg_match('/^#[0-9a-fA-F]{6}$/D', $value);
+        } elseif (isset($limits[$key])) {
+            $valid = is_int($value) && $value >= $limits[$key][0] && $value <= $limits[$key][1];
+        } elseif (in_array($key, ['title','buttonText'], true)) {
+            $valid = is_string($value) && mb_strlen($value) <= 200 && !preg_match('/[<>\x00-\x1f\x7f]/u', $value);
+        } elseif ($key === 'fontFamily') {
+            $valid = in_array($value, ['Arial','Verdana','Georgia','Tahoma','sans-serif'], true);
+        } elseif ($key === 'choiceStyle') {
+            $valid = in_array($value, ['inherit','card','radio'], true);
+        } elseif ($key === 'iconCards') {
+            $valid = $value === null || is_bool($value);
+        } elseif ($key === 'wizard') {
+            $valid = is_bool($value);
+        } elseif ($key === 'previewLanguage') {
+            $valid = in_array($value, ['en','ta','hi','te','ml','kn'], true);
+        }
+        if (!$valid) throw new InvalidArgumentException('Invalid or unsupported form design property.');
+    }
+    return $design;
+}
+
+// Read-only validation for Preview and Apply; no database writes.
+if (($_POST['action'] ?? '') === 'validate_form_design') {
+    try {
+        $raw = postText('design_config');
+        if (strlen($raw) > 80000) respond(422, 'JSON is too large.');
+        $data = postJson('design_config');
+        inspectDesignSecurity($data);
+        if (array_key_exists('design_config', $data)) {
+            if (count($data) !== 1 || !is_array($data['design_config'])) respond(422, 'Only design_config is accepted.');
+            $data = $data['design_config'];
+        }
+        validateAstroFormDesign($data);
+        respond(200, 'Design validated.');
+    } catch (InvalidArgumentException $e) {
+        respond(422, $e->getMessage());
+    }
 }
 
 function encodeJson($value)
@@ -219,6 +297,15 @@ try {
     $slug = postText('slug');
     $shortDescription = postText('short_description');
     $description = postText('description');
+    $seo = [];
+    foreach (['meta_title'=>255, 'meta_description'=>500, 'meta_keywords'=>1000] as $key => $limit) {
+        $value = postText($key);
+        if (!mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $limit || preg_match('/[<>\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) {
+            throw new InvalidArgumentException('Invalid SEO field: ' . $key);
+        }
+        $seo[$key] = $value === '' ? null : $value;
+    }
+
 
     $status = postText('status', '1');
     $publishStatus = postText('publish_status', 'draft');
@@ -379,7 +466,7 @@ try {
 
     $languages = postJson('languages');
     $formConfig = postJson('form_config');
-    $designConfig = postJson('design_config');
+    $designConfig = validateAstroFormDesign(postJson('design_config'));
     $designConfig['wizard'] = ($designConfig['wizard'] ?? false) === true;
     $designConfig['previewLanguage'] = in_array($designConfig['previewLanguage'] ?? '', ['en','ta','hi','te','ml','kn'], true) ? $designConfig['previewLanguage'] : 'en';
     foreach ($formConfig as &$premiumField) {
@@ -390,7 +477,7 @@ try {
         $translations = [];
         foreach (is_array($premiumField['translations'] ?? null) ? $premiumField['translations'] : [] as $lang => $entry) {
             if (!is_string($lang) || !preg_match('/^[a-z]{2,3}$/D',$lang) || !is_array($entry)) continue;
-            foreach (['label','placeholder'] as $k) if (is_string($entry[$k] ?? null)) $translations[$lang][$k] = mb_substr($entry[$k],0,500);
+            foreach (['label','placeholder','help'] as $k) if (is_string($entry[$k] ?? null)) $translations[$lang][$k] = mb_substr($entry[$k],0,500);
             if (is_array($entry['options'] ?? null)) $translations[$lang]['options'] = array_values(array_map(static fn($v)=>mb_substr($v,0,200),array_filter(array_slice($entry['options'],0,100),'is_string')));
         }
         $premiumField['translations'] = $translations;
@@ -399,6 +486,7 @@ try {
     $aiConfig = postJson('ai_config');
     $topicsConfig = postJson('topics_config');
     $reportTimeConfig = cleanReportTimes(postJson('report_time_config'));
+    $interconnect = isset($_POST['interconnect_config']) ? adInterconnectValidate($db, postText('interconnect_config'), 0) : null;
 
     $systemPrompt = postText('system_prompt');
 
@@ -663,11 +751,15 @@ try {
     // INSERT ASTRO DOMAIN
     // ======================================
 
+    $db->beginTransaction();
     $stmt = $db->prepare("
         INSERT INTO `astro_domains` (
             `name`,
             `slug`,
             `short_description`,
+            `meta_title`,
+            `meta_description`,
+            `meta_keywords`,
             `description`,
             `mrp`,
             `actual_price`,
@@ -696,6 +788,9 @@ try {
             :name,
             :slug,
             :short_description,
+            :meta_title,
+            :meta_description,
+            :meta_keywords,
             :description,
             :mrp,
             :actual_price,
@@ -727,6 +822,9 @@ try {
         'name' => $name,
         'slug' => $slug,
         'short_description' => $shortDescription,
+        'meta_title' => $seo['meta_title'],
+        'meta_description' => $seo['meta_description'],
+        'meta_keywords' => $seo['meta_keywords'],
         'description' => $description,
         'mrp' => $mrp,
         'actual_price' => $actualPrice,
@@ -754,6 +852,8 @@ try {
     ]);
 
     $id = $db->lastInsertId();
+    if ($interconnect !== null) adInterconnectSave($db, (int)$id, $interconnect);
+    $db->commit();
 
     $savedFiles = [];
 
@@ -761,6 +861,7 @@ try {
         'id' => $id
     ]);
 } catch (Throwable $e) {
+    if ($db->inTransaction()) $db->rollBack();
 
     foreach ($savedFiles as $savedFile) {
         @unlink($savedFile);

@@ -1,48 +1,181 @@
-# Disable directory listing and MultiViews
+# ==================================================
+# AARADHANAI ADMIN - SECURITY & CLEAN URL ROUTING
+# LOCALHOST + CLOUDWAYS PRODUCTION
+# ==================================================
+
 Options -Indexes -MultiViews
 
-# Default page
 DirectoryIndex index.php login.php
 
-# Enable URL rewriting
-RewriteEngine On
-RewriteBase /admin.aaradhanai.in/
+ServerSignature Off
 
-# Block TRACE and TRACK requests
-RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK)$ [NC]
+RewriteEngine On
+
+# ==================================================
+# BLOCK UNSAFE HTTP METHODS
+# ==================================================
+
+RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK|CONNECT)$ [NC]
 RewriteRule ^ - [F,L]
 
-# Protect sensitive directories
-RewriteRule ^(?:config|database)(?:/|$) - [F,L,NC]
+# ==================================================
+# PROTECT SENSITIVE DIRECTORIES
+# ==================================================
 
-# Block access to sensitive files
-<FilesMatch "(?i)^(\..*|composer\.(json|lock)|.*\.(sql|log|ini|bak|env|conf))$">
+RewriteRule ^(?:config|database|includes|workers|vendor|logs|backups|storage|tests)(?:/|$) - [F,L,NC]
+
+# ==================================================
+# BLOCK HIDDEN FILES AND DIRECTORIES
+# ==================================================
+
+RewriteRule (^|/)\. - [F,L]
+
+# ==================================================
+# PROTECT SENSITIVE FILES
+# ==================================================
+
+<FilesMatch "(?i)^(\..*|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml(\.dist)?|.*\.(sql|sqlite|sqlite3|log|ini|bak|env|conf|old|backup|dist|swp|sh|inc|phps))$">
     Require all denied
 </FilesMatch>
 
-# Remove .php extension from browser URLs
-# Exclude AJAX endpoints and POST requests
-RewriteCond %{REQUEST_METHOD} ^GET$ [NC]
-RewriteCond %{REQUEST_URI} !/ajax/ [NC]
-RewriteCond %{THE_REQUEST} \s/+admin\.aaradhanai\.in/(.+?)\.php[?\s] [NC]
-RewriteRule ^ /admin.aaradhanai.in/%1 [R=302,L,NE]
+# ==================================================
+# BLOCK EXECUTABLE SCRIPTS INSIDE UPLOADS
+# ==================================================
 
-# Serve existing files and directories directly
+RewriteRule ^(?:uploads|assets/uploads|media)(?:/|$).*\.(?:php[0-9]*|phtml|phar|pht|phps|cgi|pl|asp|aspx|shtml)(?:[./]|$) - [F,L,NC]
+
+# ==================================================
+# AJAX ENDPOINTS - KEEP ORIGINAL PHP EXTENSION
+# ==================================================
+
+RewriteRule ^ajax(?:/|$) - [L,NC]
+
+# ==================================================
+# LOCALHOST - REDIRECT INDEX.PHP TO ADMIN ROOT
+# ==================================================
+
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
+RewriteCond %{THE_REQUEST} \s/+admin\.aaradhanai\.in/index\.php[?\s] [NC]
+RewriteRule ^index\.php$ /admin.aaradhanai.in/ [R=302,L,NE]
+
+# ==================================================
+# LOCALHOST - REMOVE PHP EXTENSION
+# ==================================================
+
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
+RewriteCond %{THE_REQUEST} \s/+admin\.aaradhanai\.in/[a-zA-Z0-9_-]+\.php[?\s] [NC]
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^([a-zA-Z0-9_-]+)\.php$ /admin.aaradhanai.in/$1 [R=302,L,NE]
+
+# ==================================================
+# PRODUCTION - REDIRECT INDEX.PHP TO ROOT
+# ==================================================
+
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
+RewriteCond %{THE_REQUEST} \s/+index\.php[?\s] [NC]
+RewriteRule ^index\.php$ / [R=302,L,NE]
+
+# ==================================================
+# PRODUCTION - REMOVE PHP EXTENSION
+# ==================================================
+
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
+RewriteCond %{THE_REQUEST} \s/+[a-zA-Z0-9_-]+\.php[?\s] [NC]
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^([a-zA-Z0-9_-]+)\.php$ /$1 [R=302,L,NE]
+
+# ==================================================
+# ADMIN DASHBOARD ROOT
+# ==================================================
+
+RewriteRule ^$ index.php [END]
+
+# ==================================================
+# ALLOW EXISTING FILES AND DIRECTORIES
+# ==================================================
+
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
 
-# Internally load PHP files without extension
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME}.php -f
-RewriteRule ^(.+)$ $1.php [L]
+# ==================================================
+# LOCALHOST - REMOVE TRAILING SLASH
+# ==================================================
 
-# Basic security headers
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
+RewriteCond %{REQUEST_URI} ^/admin\.aaradhanai\.in/ [NC]
+RewriteCond %{REQUEST_FILENAME} ^(.+)/$
+RewriteCond %1.php -f
+RewriteRule ^([a-zA-Z0-9_-]+)/$ /admin.aaradhanai.in/$1 [R=302,L,NE]
+
+# ==================================================
+# PRODUCTION - REMOVE TRAILING SLASH
+# ==================================================
+
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
+RewriteCond %{REQUEST_URI} !^/admin\.aaradhanai\.in/ [NC]
+RewriteCond %{REQUEST_FILENAME} ^(.+)/$
+RewriteCond %1.php -f
+RewriteRule ^([a-zA-Z0-9_-]+)/$ /$1 [R=302,L,NE]
+
+# ==================================================
+# CLEAN PHP URL ROUTING
+#
+# login           -> login.php
+# settings        -> settings.php
+# customers       -> customers.php
+# website-builder -> website-builder.php
+#
+# SUPPORTS GET AND POST REQUESTS
+# ==================================================
+
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^([a-zA-Z0-9_-]+)$ $1.php [END]
+
+# ==================================================
+# SUPPORT POST REQUESTS WITH TRAILING SLASH
+# ==================================================
+
+RewriteCond %{REQUEST_FILENAME} ^(.+)/$
+RewriteCond %1.php -f
+RewriteRule ^([a-zA-Z0-9_-]+)/$ $1.php [END]
+
+# ==================================================
+# SECURITY HEADERS
+# ==================================================
+
 <IfModule mod_headers.c>
+
     Header always set X-Content-Type-Options "nosniff"
-    Header always set X-Frame-Options "SAMEORIGIN"
-    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+    Header always set X-Frame-Options "DENY"
+
+    Header always set Referrer-Policy "no-referrer"
+
     Header always set X-XSS-Protection "0"
+
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+
+    Header always set X-Permitted-Cross-Domain-Policies "none"
+
     Header always unset X-Powered-By
+
+    Header onsuccess unset X-Powered-By
+
+    # Prevent caching of PHP responses
+
+    <FilesMatch "(?i)\.php$">
+
+        Header always set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
+
+        Header always set Pragma "no-cache"
+
+        Header always set Expires "0"
+
+    </FilesMatch>
+
 </IfModule>
+
+# ==================================================
+# END OF AARADHANAI ADMIN CONFIGURATION
+# ==================================================

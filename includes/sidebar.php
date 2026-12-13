@@ -28,9 +28,13 @@ $sidebarIcons = [
 
     'subscription' => 'M6 3h12v18l-3-2-3 2-3-2-3 2V3z M9 8h6 M9 12h6',
 
+    'revenue' => 'M3 3v18h18 M7 16v-4 M12 16V8 M17 16V5',
+
     'billing' => 'M4 3h16v18l-4-2-4 2-4-2-4 2V3z M8 7h8 M8 11h8 M8 15h4',
 
     'astro' => 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 9a3 3 0 100 6 3 3 0 000-6',
+
+    'tools' => 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-3 3-3-3 3-3z',
 
     'database' => 'M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6 M4 12c0 4 16 4 16 0',
 
@@ -82,7 +86,15 @@ $sidebarSections = [
                 'customers',
                 ['customers', 'customerview'],
                 'customers',
-                $superAdmin
+                $sidebarCanAccess('customers')
+            ],
+
+            [
+                'Add-on Tool Customers',
+                'addon-tool-customers',
+                ['addon-tool-customers'],
+                'customers',
+                $sidebarCanAccess('addon-tool-customers')
             ],
 
             [
@@ -109,9 +121,16 @@ $sidebarSections = [
                 'subscription-history',
                 ['subscription-history'],
                 'subscription',
-                $superAdmin
+                $sidebarCanAccess('subscription-history')
             ],
 
+            [
+                'Revenue Report',
+                'revenue-report',
+                ['revenue-report'],
+                'revenue',
+                $sidebarCanAccess('revenue-report')
+            ],
             [
                 'Manual Billing',
                 'manual-billing',
@@ -141,11 +160,19 @@ $sidebarSections = [
             ],
 
             [
+                'Add-on Tools',
+                'addon-tools',
+                ['addon-tools', 'add-addon-tool', 'edit-addon-tool', 'tool-test'],
+                'tools',
+                $sidebarCanAccess('addon-tools')
+            ],
+
+            [
                 'Report Data',
                 'report-data',
                 ['report-data', 'data-view'],
                 'database',
-                $superAdmin
+                $sidebarCanAccess('report-data')
             ],
 
             [
@@ -153,7 +180,7 @@ $sidebarSections = [
                 'ai-errors',
                 ['ai-errors', 'ai-rework'],
                 'error',
-                $superAdmin
+                $sidebarCanAccess('ai-errors')
             ],
 
             [
@@ -161,7 +188,7 @@ $sidebarSections = [
                 'astro-domains-trash',
                 ['astro-domains-trash'],
                 'trash',
-                $superAdmin
+                $sidebarCanAccess('astro-domains-trash')
             ]
 
         ]

@@ -613,7 +613,7 @@ $csrfToken = generateCsrfToken();
                                 name="email"
                                 autocomplete="username"
                                 required
-                                placeholder="aardhanai@admin.com"
+                                placeholder="Your Email or Admin ID"
                                 class="temple-input w-full rounded-xl pl-10 pr-4 py-3 text-sm" />
                         </div>
                     </div>

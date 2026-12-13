@@ -1,3 +1,10 @@
+function aaChoiceSvg(value) {
+ const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 40 40'); svg.setAttribute('aria-hidden','true'); svg.setAttribute('width','100%'); svg.setAttribute('height','100%');
+ const path=document.createElementNS(ns,'path'); const key=String(value).toLowerCase();
+ path.setAttribute('d',key==='male'?'M24 16a10 10 0 1 0 0 14a10 10 0 0 0 0-14 M24 16L35 5 M25 5H35V15':key==='female'?'M20 4a10 10 0 1 0 0 20a10 10 0 0 0 0-20 M20 24V37 M13 31H27':'M20 4L24 15L36 20L24 25L20 36L16 25L4 20L16 15Z');
+ path.setAttribute('fill','none'); path.setAttribute('stroke','currentColor'); path.setAttribute('stroke-width','1.8'); path.setAttribute('stroke-linecap','round'); path.setAttribute('stroke-linejoin','round'); svg.append(path); return svg;
+}
 (() => {
     'use strict';
 
@@ -39,6 +46,7 @@
     };
 
     const defaults = {
+        interconnect_config: {heading:"",subheading:"",domain_ids:[]},
         form_config: [],
         design_config: {
             wizard: false, previewLanguage: "en",
@@ -56,7 +64,8 @@
             fontFamily: 'Arial',
             desktop: 2,
             tablet: 2,
-            mobile: 1
+            mobile: 1,
+            choiceStyle: "inherit", iconCards: null, choiceColumns: 2, choiceTabletColumns: 2, choiceMobileColumns: 1, choiceGap: 8, choiceRadius: 10, choiceIconSize: 36, choiceMinHeight: 85, inputBackground: null, inputTextColor: null, labelColor: null, buttonBackground: null, buttonTextColor: null, focusColor: null, headingColor: null, placeholderColor: null, inputPadding: null, labelSize: null, labelWeight: null, buttonRadius: null, buttonHeight: null, buttonFontSize: null, headingSize: null, borderWidth: null, textareaHeight: null, focusWidth: null, controlSize: null, buttonAlign: null, formShadow: null, formAnimation: null
         },
         ai_config: {
             provider: '',
@@ -85,6 +94,9 @@
         'name',
         'slug',
         'short_description',
+                'meta_title',
+                'meta_description',
+                'meta_keywords',
         'description',
         'mrp',
         'actual_price',
@@ -1318,7 +1330,22 @@
     // LIVE FORM PREVIEW
     // ==========================================
 
+    function aaAdvancedDesign(root,d) {
+ if(!root)return;
+ root.classList.add('aa-design-scope');
+ const colors=["inputBackground", "inputTextColor", "labelColor", "buttonBackground", "buttonTextColor", "focusColor", "headingColor", "placeholderColor"], limits={"inputPadding": [0, 30], "labelSize": [10, 30], "labelWeight": [100, 900], "buttonRadius": [0, 50], "buttonHeight": [32, 100], "buttonFontSize": [10, 30], "headingSize": [14, 48], "borderWidth": [0, 4], "textareaHeight": [40, 300], "focusWidth": [0, 6], "controlSize": [12, 32]};
+ for(const k of [...colors,...Object.keys(limits)]) {
+  const v=d[k], range=limits[k];
+  const ok=range?Number.isInteger(v)&&v>=range[0]&&v<=range[1]:typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+  if(ok)root.style.setProperty('--aad-'+k, String(v)+(range&&k!=='labelWeight'?'px':''));else root.style.removeProperty('--aad-'+k);
+ }
+ for(const [k,allowed] of Object.entries({buttonAlign:['left','center','right','stretch'],formShadow:['none','soft','strong'],formAnimation:['none','fade','rise']})){
+  if(allowed.includes(d[k]))root.dataset[k]=d[k];else delete root.dataset[k];
+ }
+}
+
     function preview() {
+        aaAdvancedDesign($("preview"),cfg.design_config);
         if (cfg.design_config.wizard) { const r=$("preview"); if(r){r.style.maxWidth=device==="mobile"?"375px":"100%"; premiumPreview(r,cfg.design_config); return;} }
         const root = $('preview');
 
@@ -1433,6 +1460,7 @@
             );
 
             button.type = 'button';
+            button.dataset.aaDesignButton = '1';
 
             Object.assign(button.style, {
                 background: d.color,
@@ -1788,6 +1816,11 @@
                         ? ['Enabled']
                         : field.options || [];
 
+                const choiceNum = (v, fallback, min, max) => Number.isInteger(v) && v >= min && v <= max ? v : fallback;
+                const choiceCount = choiceNum(device === 'mobile' ? d.choiceMobileColumns : device === 'tablet' ? d.choiceTabletColumns : d.choiceColumns, 2, 1, 6);
+                const globalCards = d.choiceStyle === 'card';
+                const globalRadio = d.choiceStyle === 'radio' && field.type === 'radio';
+                if (globalCards || globalRadio) Object.assign(row.style, {display:'grid',gridTemplateColumns:`repeat(${choiceCount},minmax(0,1fr))`,gap:choiceNum(d.choiceGap,8,0,30)+'px'});
                 values.forEach(value => {
 
                     const label = el(
@@ -1819,7 +1852,40 @@
                         )
                     );
 
-                    row.append(label);
+                    if (globalCards) {
+                        Object.assign(label.style,{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',minWidth:'0',overflowWrap:'anywhere',padding:'6px',border:'1px solid '+(/^#[0-9a-f]{6}$/i.test(d.borderColor)?d.borderColor:'#d6d3d1'),borderRadius:choiceNum(d.choiceRadius,10,0,40)+'px',minHeight:choiceNum(d.choiceMinHeight,85,44,160)+'px'});
+                        if (d.iconCards ?? field.iconCards) { const icon=el('span','',({male:'♂',female:'♀'})[String(value).toLowerCase()]||'✦'); const size=choiceNum(d.choiceIconSize,36,20,64); Object.assign(icon.style,{display:'grid',placeItems:'center',width:size+'px',height:size+'px',borderRadius:'50%',background:'#ffce80',fontSize:(size*.55)+'px'}); label.insertBefore(icon,label.lastChild); }
+                    }
+                    if (globalRadio) {
+                        label.className = '';
+                        Object.assign(label.style,{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'5px',minWidth:'0',minHeight:choiceNum(d.choiceMinHeight,60,44,160)+'px',cursor:input.disabled?'not-allowed':'pointer',border:'0',background:'transparent',textAlign:'center'});
+                        Object.assign(input.style,{appearance:'auto',position:'static',opacity:'1',width:'16px',height:'16px',margin:'0',accentColor:d.color});
+                        input.checked = String(field.defaultValue ?? '') === String(value);
+                        if (d.iconCards ?? field.iconCards) {const icon=el('span'); const size=choiceNum(d.choiceIconSize,28,20,64); Object.assign(icon.style,{width:size+'px',height:size+'px',color:d.color}); icon.append(aaChoiceSvg(value)); label.insertBefore(icon,label.lastChild);}
+                    }
+                    if (globalCards && input.type === 'radio') {
+                        label.style.position = 'relative';
+                        label.style.cursor = input.disabled ? 'not-allowed' : 'pointer';
+                        Object.assign(input.style, {position:'absolute',opacity:'0',width:'1px',height:'1px',padding:'0',margin:'0'});
+                        const refreshCards = () => {
+                            row.querySelectorAll('label').forEach(card => {
+                                const radio = card.querySelector('input[type="radio"]');
+                                if (!radio) return;
+                                const color = /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#50151f';
+                                card.style.background = radio.checked ? '#fff3dc' : 'transparent';
+                                card.style.borderColor = radio.checked ? color : (/^#[0-9a-f]{6}$/i.test(d.borderColor) ? d.borderColor : '#d6d3d1');
+                                card.style.boxShadow = radio.checked ? 'inset 0 0 0 1px '+color : 'none';
+                            });
+                        };
+                        input.addEventListener('change', refreshCards);
+                        input.addEventListener('focus', () => { label.style.outline = '2px solid currentColor'; label.style.outlineOffset = '2px'; });
+                        input.addEventListener('blur', () => { label.style.outline = ''; });
+                        if (String(field.defaultValue ?? '') === String(value)) input.checked = true;
+                        row.append(label);
+                        refreshCards();
+                    } else {
+                        row.append(label);
+                    }
                 });
 
                 wrapper.append(row);
@@ -2446,16 +2512,88 @@
         const d = cfg.design_config;
         control(host, 'Form layout', d.wizard ? 'wizard' : 'normal', v => { checkpoint(); d.wizard = v === 'wizard'; preview(); }, {options:['normal','wizard']});
         control(host, 'Preview language', d.previewLanguage || 'en', v => { checkpoint(); d.previewLanguage = v; preview(); }, {options:['en','ta','hi','te','ml','kn']});
-        const b = btn('Import form-only JSON', () => {
-            const raw = window.prompt('Paste form JSON'); if (!raw) return;
+        const panel = el('div', 'col-span-full space-y-2 border rounded-xl p-3');
+        panel.append(el('h3','font-bold text-sm','Form JSON Editor'), el('p','text-xs text-stone-600','Design only. Existing fields and calculation inputs are preserved.'));
+        const editor = el('textarea','ad-input font-mono text-xs');
+        editor.rows = 12; editor.spellcheck = false;
+        editor.setAttribute('aria-label','Form design JSON');
+        const status = el('p','text-xs'); status.setAttribute('role','status');
+        const actions = el('div','flex flex-wrap gap-2');
+        const limits = {radius:[0,40],height:[24,100],gap:[0,50],padding:[0,50],fontSize:[10,30],desktop:[1,4],tablet:[1,4],mobile:[1,2],choiceColumns:[1,6],choiceTabletColumns:[1,6],choiceMobileColumns:[1,4],choiceGap:[0,30],choiceRadius:[0,40],choiceIconSize:[20,64],choiceMinHeight:[44,160]};
+        const colors = ['color','background','textColor','borderColor'];
+        const fonts = ['Arial','Verdana','Georgia','Tahoma','sans-serif'];
+        const object = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+        function parse() {
+            if (editor.value.length > 20000) throw Error('JSON is too large.');
+            const root = JSON.parse(editor.value);
+            if (!object(root)) throw Error('Expected a JSON object.');
+            const wrapped = Object.hasOwn(root,'design_config');
+            if (wrapped && Object.keys(root).length !== 1) throw Error('Only design_config is accepted.');
+            const data = wrapped ? root.design_config : root;
+            if (!object(data)) throw Error('Invalid design configuration.');
+            const next = {...d};
+            for (const [k,v] of Object.entries(data)) {
+                if (!Object.hasOwn(defaults.design_config,k)) throw Error('Unsupported property: '+k);
+                let valid = false;
+                if (["inputBackground", "inputTextColor", "labelColor", "buttonBackground", "buttonTextColor", "focusColor", "headingColor", "placeholderColor", "inputPadding", "labelSize", "labelWeight", "buttonRadius", "buttonHeight", "buttonFontSize", "headingSize", "borderWidth", "textareaHeight", "focusWidth", "controlSize", "buttonAlign", "formShadow", "formAnimation"].includes(k)) { const ranges={"inputPadding": [0, 30], "labelSize": [10, 30], "labelWeight": [100, 900], "buttonRadius": [0, 50], "buttonHeight": [32, 100], "buttonFontSize": [10, 30], "headingSize": [14, 48], "borderWidth": [0, 4], "textareaHeight": [40, 300], "focusWidth": [0, 6], "controlSize": [12, 32]}; const choices={buttonAlign:['left','center','right','stretch'],formShadow:['none','soft','strong'],formAnimation:['none','fade','rise']}; valid=v===null || (["inputBackground", "inputTextColor", "labelColor", "buttonBackground", "buttonTextColor", "focusColor", "headingColor", "placeholderColor"].includes(k)?typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v):Object.hasOwn(ranges,k)?Number.isInteger(v)&&v>=ranges[k][0]&&v<=ranges[k][1]:choices[k].includes(v)); }
+                else if (colors.includes(k)) valid = typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+                else if (Object.hasOwn(limits,k)) valid = Number.isInteger(v) && v >= limits[k][0] && v <= limits[k][1];
+                else if (k === 'title' || k === 'buttonText') valid = typeof v === 'string' && Array.from(v).length <= 200 && !/[<>\x00-\x1f\x7f]/.test(v);
+                else if (k === 'fontFamily') valid = fonts.includes(v);
+                else if (k === 'choiceStyle') valid = ['inherit','card','radio'].includes(v);
+                else if (k === 'iconCards') valid = v === null || typeof v === 'boolean';
+                else if (k === 'wizard') valid = typeof v === 'boolean';
+                else if (k === 'previewLanguage') valid = ['en','ta','hi','te','ml','kn'].includes(v);
+                if (!valid) throw Error('Invalid value: '+k);
+                next[k] = v;
+            }
+            return next;
+        }
+        const load = () => { editor.value = JSON.stringify({design_config:cfg.design_config},null,2); };
+        const say = (message,ok) => {status.textContent=message;status.className='text-xs '+(ok?'text-green-700':'text-red-700');};
+        load();
+        editor.addEventListener('input',()=>{try{parse();say('JSON valid locally. Preview or Apply for server validation.',true);}catch(e){say(e.message,false);}});
+        editor.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();editor.setRangeText('  ',editor.selectionStart,editor.selectionEnd,'end');editor.dispatchEvent(new Event('input'));}});
+        let checking = false;
+        async function runDesign(action) {
+            if (checking) return;
+            checking = true;
+            const buttons = Array.from(actions.querySelectorAll('button'));
+            buttons.forEach(b => b.disabled = true);
             try {
-                const x = JSON.parse(raw); if (!Array.isArray(x.form_config) || x.form_config.length > 200 || !x.form_config.length) throw Error('Invalid fields');
-                const keys = new Set();
-                const next = x.form_config.map(f => { if (!f || !Object.hasOwn(types,f.type) || !/^[a-zA-Z][a-zA-Z0-9_]{0,79}$/.test(f.key) || keys.has(f.key)) throw Error('Invalid field key/type'); keys.add(f.key); return {...f,id:uid(),options:Array.isArray(f.options)?f.options.map(String):[],label:String(f.label || f.key)}; });
-                checkpoint(); cfg.form_config = next; cfg.design_config = {...cfg.design_config,...Object.fromEntries(Object.entries(x.design_config || {}).filter(([k])=>Object.hasOwn(defaults.design_config,k)))}; selected=null; renderAll();
-            } catch(e) { alert(e.message); }
-        }); host.append(b);
-        host.append(btn('Export form-only JSON',()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({form_config:fields(),design_config:d},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='astro-form.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}));
+                const raw = editor.value;
+                if (raw.length > 20000) throw Error('JSON is too large.');
+                const data = new FormData();
+                data.append('csrf', form.elements.csrf.value);
+                data.append('action', 'validate_form_design');
+                data.append('design_config', raw);
+                const response = await fetch(form.dataset.endpoint, {method:'POST',body:data,credentials:'same-origin',headers:{Accept:'application/json'}});
+                const result = await response.json();
+                if (result.security_logout || response.status === 401) { window.location.reload(); return; }
+                if (!response.ok || !result.success) throw Error(result.message || 'Design validation failed.');
+                if (editor.value !== raw) throw Error('JSON changed during validation. Please try again.');
+                const next = parse();
+                if (action === 'preview') {
+                    const previous = cfg.design_config;
+                    try { cfg.design_config = next; preview(); }
+                    finally { cfg.design_config = previous; }
+                    say('Preview only. Apply or Save to keep this design.',true);
+                } else {
+                    checkpoint(); cfg.design_config = next; renderAll();
+                    const status = $('adDesignImportStatus');
+                    if (status) { status.textContent='Design applied.'; status.className='text-xs text-green-700'; }
+                    if (action === 'save') form.requestSubmit($('saveBtn'));
+                }
+            } catch(e) { say(e.message,false); }
+            finally { checking = false; buttons.forEach(b => b.disabled = false); }
+        }
+        actions.append(btn('Preview',()=>runDesign('preview')),btn('Apply',()=>runDesign('apply')),btn('Save Changes',()=>runDesign('save')));
+
+        status.id='adDesignImportStatus';
+        panel.append(editor,actions,status);
+        const jsonHost = $('formJsonEditor') || host;
+        if (jsonHost !== host) jsonHost.replaceChildren();
+        jsonHost.append(panel);
     }
     function premiumField(card, field) {
         const box=el('div','grid gap-2 mt-3'); card.append(box);
@@ -2473,9 +2611,9 @@
         function draw(){root.replaceChildren(); const f=list[index];if(!f)return; const t=f.translations?.[lang]||{}; const pct=index===0?0:Math.max(0,Math.min(100,Number(list[index-1].progress ?? Math.round(index/list.length*100))));
             root.append(el('p','text-center font-bold mb-2',pct+'% '+tr('Completed','நிறைவடைந்தது')));const bar=el('progress','w-full');bar.max=100;bar.value=pct;root.append(bar,el('h2','text-2xl font-bold text-center my-6',String(t.label||f.label)));
             const area=el('div','grid gap-3');root.append(area);let valid=()=>!f.required||!!values[f.key];
-            function cards(opts,labels,icons){const g=el('div','grid grid-cols-2 gap-3');area.append(g);opts.forEach((v,i)=>{const b=btn((icons[i]||'')+' '+(labels[i]||v),()=>{values[f.key]=v;draw();});b.className='border rounded-2xl p-5 text-center font-bold '+(values[f.key]===v?'bg-amber-100 border-amber-600':'bg-white');g.append(b);});}
+            function cards(opts,labels,icons){const g=el('div','grid grid-cols-2 gap-3');area.append(g);if(d.choiceStyle==='radio' && f.type==='radio'){const n=device==='mobile'?d.choiceMobileColumns:device==='tablet'?d.choiceTabletColumns:d.choiceColumns;g.style.gridTemplateColumns=`repeat(${Number.isInteger(n)&&n>=1&&n<=6?n:3},minmax(0,1fr))`;g.style.gap=(d.choiceGap??8)+'px';opts.forEach((v,i)=>{const l=el('label','flex flex-col items-center justify-center gap-1 text-center');const r=el('input');r.type='radio';r.name='wizard_preview_'+f.id;r.value=v;r.checked=values[f.key]===v;r.disabled=!!f.disabled;r.style.cssText='appearance:auto;position:static;opacity:1;width:16px;height:16px';r.onchange=()=>{values[f.key]=v;};l.append(r);if(d.iconCards??f.iconCards){const ic=el('span');ic.style.width=ic.style.height=(d.choiceIconSize??28)+'px';ic.append(aaChoiceSvg(v));l.append(ic);}l.append(document.createTextNode(labels[i]||v));g.append(l);});return;}if(d.choiceStyle==='card' && f.type==='radio'){const n=device==='mobile'?d.choiceMobileColumns:device==='tablet'?d.choiceTabletColumns:d.choiceColumns;g.style.gridTemplateColumns=`repeat(${Number.isInteger(n)&&n>=1&&n<=6?n:2},minmax(0,1fr))`;g.style.gap=(Number.isInteger(d.choiceGap)&&d.choiceGap>=0&&d.choiceGap<=30?d.choiceGap:8)+'px';}opts.forEach((v,i)=>{const b=btn((icons[i]||'')+' '+(labels[i]||v),()=>{values[f.key]=v;draw();});b.className='border rounded-2xl p-5 text-center font-bold '+(values[f.key]===v?'bg-amber-100 border-amber-600':'bg-white');g.append(b);});}
             function input(type){const a=el('input','ad-input');a.type=type;a.placeholder=String(t.placeholder||f.placeholder||'');a.value=values[f.key]||'';a.oninput=()=>{values[f.key]=a.value;};area.append(a);}
-            if(f.type==='radio'||f.type==='select'){const opts=f.options||[];cards(opts,t.options||opts,f.iconCards?['♂','♀','✦','☀']:[]);}else if(f.type==='time'&&f.approximate){const check=el('input');check.type='checkbox';check.checked=periods.includes(values[f.key]);const label=el('label','text-sm font-bold');label.append(check,document.createTextNode(tr(' I do not know the exact time',' சரியான நேரம் தெரியவில்லை')));area.append(label);check.onchange=()=>{values[f.key]=check.checked?periods[0]:'';draw();};if(check.checked){cards(periods,words.map((w,i)=>w+' · '+periods[i]),['☾','☀','◉','◒','✦','◐']);area.append(el('p','text-sm text-amber-800',tr('Approximate time may limit the reading.','தோராயமான நேரம் பலன்களின் துல்லியத்தை பாதிக்கலாம்.')));}else input('time');}else input(['date','time','email','number','tel'].includes(f.type)?f.type:'text');
+            if(f.type==='radio'||f.type==='select'){const opts=f.options||[];cards(opts,t.options||opts,(d.iconCards ?? f.iconCards)?['♂','♀','✦','☀']:[]);}else if(f.type==='time'&&f.approximate){const check=el('input');check.type='checkbox';check.checked=periods.includes(values[f.key]);const label=el('label','text-sm font-bold');label.append(check,document.createTextNode(tr(' I do not know the exact time',' சரியான நேரம் தெரியவில்லை')));area.append(label);check.onchange=()=>{values[f.key]=check.checked?periods[0]:'';draw();};if(check.checked){cards(periods,words.map((w,i)=>w+' · '+periods[i]),['☾','☀','◉','◒','✦','◐']);area.append(el('p','text-sm text-amber-800',tr('Approximate time may limit the reading.','தோராயமான நேரம் பலன்களின் துல்லியத்தை பாதிக்கலாம்.')));}else input('time');}else input(['date','time','email','number','tel'].includes(f.type)?f.type:'text');
             const nav=el('div','flex justify-between gap-3 mt-6');root.append(nav);if(index>0)nav.append(btn(tr('Back','பின்'),()=>{index--;draw();}));const next=btn(index===list.length-1?tr('Finish preview','முன்னோட்டம் முடி'):tr('Next','அடுத்து'),()=>{if(!valid()){alert(tr('Required field','கட்டாய புலம்'));return;}if(index<list.length-1){index++;draw();}else{root.replaceChildren(el('h2','text-xl font-bold','100% · Preview complete'));}});next.className='rounded-full bg-amber-500 text-stone-900 px-8 py-3 font-bold';nav.append(next);
         } draw();
     }
@@ -2643,7 +2781,40 @@
         });
     }
 
+    function normalizeInterconnect(raw) {
+        const v = raw && typeof raw === 'object' ? raw : {};
+        return {heading: String(v.heading ?? '').slice(0,150), subheading: String(v.subheading ?? '').slice(0,500), domain_ids: [...new Set((Array.isArray(v.domain_ids)?v.domain_ids:[]).filter(id=>Number.isSafeInteger(id)&&id>0))].slice(0,100)};
+    }
+    function renderInterconnect() {
+        const root = $('adInterconnect');
+        if (!root) return;
+        const v = cfg.interconnect_config;
+        const choices = JSON.parse($('adInterconnectChoices').textContent);
+        root.replaceChildren();
+        for (const [key,label,max] of [['heading','Heading',150],['subheading','Subheading',500]]) {
+            const input=control(root,label,v[key],value=>{checkpoint();v[key]=value;},{type:key==='subheading'?'textarea':'text'});
+            input.maxLength=max;
+        }
+        const search=el('input','ad-input'); search.placeholder='Search Astro Domains'; search.type='search'; root.append(search);
+        const count=el('p','text-sm font-semibold text-amber-800'); root.append(count);
+        const list=el('div','grid sm:grid-cols-2 gap-2 max-h-96 overflow-auto'); root.append(list);
+        function draw() {
+            count.textContent=v.domain_ids.length+' selected (maximum 100)'; list.replaceChildren();
+            const all=[...choices,...v.domain_ids.filter(id=>!choices.some(c=>Number(c.id)===id)).map(id=>({id,name:'Unavailable domain #'+id}))];
+            for(const item of all) {
+                if(!String(item.name).toLowerCase().includes(search.value.toLowerCase())) continue;
+                const id=Number(item.id), label=el('label','flex items-center gap-3 border rounded-xl p-3 text-sm cursor-pointer');
+                const check=el('input','accent-amber-700');check.type='checkbox';check.checked=v.domain_ids.includes(id);
+                check.onchange=()=>{if(check.checked&&v.domain_ids.length>=100){check.checked=false;return;}checkpoint();v.domain_ids=check.checked?[...v.domain_ids,id]:v.domain_ids.filter(x=>x!==id);count.textContent=v.domain_ids.length+' selected (maximum 100)';};
+                label.append(check,el('span','',String(item.name)));list.append(label);
+            }
+        }
+        search.oninput=draw;
+        root.append(btn('Clear selection',()=>{checkpoint();v.domain_ids=[];draw();}));draw();
+    }
+
     function renderAll() {
+        renderInterconnect();
         layers();
         design();
         premiumControls();
@@ -2709,6 +2880,7 @@
             system_prompt:
                 cfg.system_prompt,
 
+            interconnect_config: structuredClone(cfg.interconnect_config),
             report_time_config:
                 normalizeReportTimes(cfg.report_time_config)
         };
@@ -2914,6 +3086,7 @@
         }
 
         next.report_time_config = normalizeReportTimes(data.report_time_config);
+        next.interconnect_config = normalizeInterconnect(data.interconnect_config ?? cfg.interconnect_config);
 
         return next;
     }
@@ -3320,7 +3493,8 @@
                 cfg.system_prompt.trim()
             );
 
-            formData.set('report_time_config', JSON.stringify(normalizeReportTimes(cfg.report_time_config)));
+            formData.set('interconnect_config', JSON.stringify(cfg.interconnect_config));
+        formData.set('report_time_config', JSON.stringify(normalizeReportTimes(cfg.report_time_config)));
 
             // Existing key is retained by PHP
             // when this field is empty.
@@ -3372,6 +3546,8 @@
                     'HTTP ' + response.status + ': Invalid server response. Check the PHP error log.'
                 );
             }
+
+            if (result.security_logout || response.status === 401) { window.location.reload(); return; }
 
             if (
                 !response.ok ||

@@ -1,0 +1,200 @@
+{
+  "title": "Your Personal Lucky Numbers",
+  "background": "#FFF8EB",
+  "color": "#54290F",
+  "radius": 22,
+  "padding": 18,
+  "gap": 12,
+  "columns": 3,
+  "animation": "scale",
+  "blocks": [
+    {
+      "type": "text",
+      "key": "headline",
+      "label": "",
+      "fullWidth": true,
+      "style": {
+        "background": "#54290F",
+        "gradientTo": "#75431F",
+        "color": "#FFE5A5",
+        "labelSize": 13,
+        "valueSize": 16,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "center",
+        "depth": true
+      }
+    },
+    {
+      "type": "number",
+      "key": "lucky_number",
+      "label": "Your Lucky Number",
+      "fullWidth": true,
+      "style": {
+        "background": "#54290F",
+        "gradientTo": "#75431F",
+        "color": "#FFE5A5",
+        "labelSize": 13,
+        "valueSize": 80,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "center",
+        "depth": true,
+        "effect": "coin"
+      }
+    },
+    {
+      "type": "text",
+      "key": "planet_day",
+      "label": "Planet and Day",
+      "fullWidth": true,
+      "style": {
+        "background": "#54290F",
+        "gradientTo": "#75431F",
+        "color": "#FFE5A5",
+        "labelSize": 13,
+        "valueSize": 16,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "center",
+        "depth": true
+      }
+    },
+    {
+      "type": "text",
+      "key": "interpretation",
+      "label": "Interpretation",
+      "fullWidth": true,
+      "style": {
+        "background": "#54290F",
+        "gradientTo": "#75431F",
+        "color": "#FFE5A5",
+        "labelSize": 13,
+        "valueSize": 16,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "center",
+        "depth": true
+      }
+    },
+    {
+      "type": "number",
+      "key": "birth_number",
+      "label": "Birth Number",
+      "fullWidth": false,
+      "style": {
+        "background": "#54290F",
+        "gradientTo": "#75431F",
+        "color": "#FFE5A5",
+        "labelSize": 13,
+        "valueSize": 36,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "center",
+        "depth": true
+      }
+    },
+    {
+      "type": "number",
+      "key": "destiny_number",
+      "label": "Destiny Number",
+      "fullWidth": false,
+      "style": {
+        "background": "#54290F",
+        "gradientTo": "#75431F",
+        "color": "#FFE5A5",
+        "labelSize": 13,
+        "valueSize": 36,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "center",
+        "depth": true
+      }
+    },
+    {
+      "type": "text",
+      "key": "name_number",
+      "label": "Name Number",
+      "fullWidth": false,
+      "style": {
+        "background": "#54290F",
+        "gradientTo": "#75431F",
+        "color": "#FFE5A5",
+        "labelSize": 13,
+        "valueSize": 36,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "center",
+        "depth": true
+      }
+    },
+    {
+      "type": "text",
+      "key": "friendly_numbers",
+      "label": "Friendly Numbers",
+      "fullWidth": true,
+      "style": {
+        "background": "#54290F",
+        "gradientTo": "#75431F",
+        "color": "#FFE5A5",
+        "labelSize": 13,
+        "valueSize": 16,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "center",
+        "depth": true
+      }
+    },
+    {
+      "type": "text",
+      "key": "lucky_dates",
+      "label": "Lucky Dates",
+      "fullWidth": true,
+      "style": {
+        "background": "#54290F",
+        "gradientTo": "#75431F",
+        "color": "#FFE5A5",
+        "labelSize": 13,
+        "valueSize": 16,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "center",
+        "depth": true
+      }
+    },
+    {
+      "type": "text",
+      "key": "colours",
+      "label": "Lucky Colours",
+      "fullWidth": true,
+      "style": {
+        "background": "#54290F",
+        "gradientTo": "#75431F",
+        "color": "#FFE5A5",
+        "labelSize": 13,
+        "valueSize": 16,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "center",
+        "depth": true
+      }
+    },
+    {
+      "type": "list",
+      "key": "calculations",
+      "label": "How It Was Calculated",
+      "fullWidth": true,
+      "style": {
+        "background": "#FFFFFF",
+        "gradientTo": "#FFF8EB",
+        "color": "#54290F",
+        "labelSize": 13,
+        "valueSize": 16,
+        "padding": 18,
+        "radius": 16,
+        "textAlign": "left",
+        "depth": false
+      }
+    }
+  ]
+}

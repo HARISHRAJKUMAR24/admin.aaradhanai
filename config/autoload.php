@@ -1421,3 +1421,22 @@ function canAccessAnyPage(array $pages): bool
 
     return false;
 }
+/** Delete tracking rows inactive for 14 days. Run on a trusted server only. */
+function aaCleanupUserActivity(PDO $db): int
+{
+    if ($db->inTransaction()) return 0;
+    $locked = false;
+    try {
+        $locked = (int)$db->query("SELECT GET_LOCK('aa_activity_retention_v1', 0)")->fetchColumn() === 1;
+        if (!$locked) return 0;
+        return (int)$db->exec("DELETE FROM customer_utm_tracking WHERE updated_at < (UTC_TIMESTAMP() - INTERVAL 14 DAY) ORDER BY updated_at, id LIMIT 500");
+    } catch (Throwable $e) {
+        error_log('Activity retention: ' . get_class($e));
+        return 0;
+    } finally {
+        if ($locked) {
+            try { $db->query("SELECT RELEASE_LOCK('aa_activity_retention_v1')")->closeCursor(); }
+            catch (Throwable $e) { error_log('Activity retention lock release failed'); }
+        }
+    }
+}

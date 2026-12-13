@@ -1,237 +1,82 @@
 <?php
 require_once __DIR__ . '/../config/autoload.php';
-
 header('Content-Type: application/json; charset=utf-8');
-
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    echo json_encode(['success' => false, 'message' => 'Method not allowed.']);
+header('Cache-Control: no-store, private');
+header('X-Content-Type-Options: nosniff');
+function settingsReply(int $status, string $message): void {
+    http_response_code($status);
+    echo json_encode(['success'=>$status===200,'message'=>$message], JSON_UNESCAPED_UNICODE);
     exit;
 }
-
-// CHANGED: allow Super Admin and Staff (by page permission)
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') settingsReply(405,'Method not allowed.');
 $user = getAuthenticatedUser();
-if (!$user || empty($user['id'])) {
-    http_response_code(401);
-    echo json_encode(['success' => false, 'message' => 'Session expired. Please sign in again.']);
-    exit;
+if (!$user || empty($user['id'])) settingsReply(401,'Session expired. Please sign in again.');
+if (!canAccessPage('settings')) settingsReply(403,'Access denied.');
+if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+if (!is_string($_POST['csrf'] ?? null) || empty($_SESSION['settings_csrf']) || !hash_equals($_SESSION['settings_csrf'], $_POST['csrf'])) settingsReply(403,'Invalid session token. Refresh the page.');
+function settingsText(string $key, int $max, string $default=''): string {
+    $v = $_POST[$key] ?? $default;
+    if (!is_string($v) || strlen($v)>$max*4 || !preg_match('//u',$v)) throw new InvalidArgumentException('Invalid '.$key.'.');
+    $v=trim($v);
+    if (preg_match('/[<>\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u',$v) || preg_match_all('/./us',$v)>$max) throw new InvalidArgumentException('Invalid text or length for '.$key.'.');
+    return $v;
 }
-
-if (!canAccessPage('settings')) {
-    http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'You do not have permission to change settings.']);
-    exit;
+$new=[]; $old=[]; $root=realpath(__DIR__.'/..');
+function settingsDelete(?string $path, string $root): void {
+    if (!$path || !preg_match('~^uploads/settings/\d{2}-\d{2}-\d{4}/\d{6}/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$~D',$path)) return;
+    $base=realpath($root.'/uploads/settings'); $file=realpath($root.'/'.$path);
+    if ($base && $file && str_starts_with($file,$base.DIRECTORY_SEPARATOR) && is_file($file)) @unlink($file);
 }
-
-// Collect & sanitize fields
-$siteName     = trim($_POST['site_name'] ?? '');
-$mobileNumber = trim($_POST['mobile_number'] ?? '');
-$emailAddress = trim($_POST['email_address'] ?? '');
-$address      = trim($_POST['address'] ?? '');
-$currency     = trim($_POST['currency'] ?? '₹') ?: '₹';
-$currencyCode = strtoupper(trim($_POST['currency_code'] ?? 'INR') ?: 'INR');
-
-$razorpayKeyId     = trim($_POST['razorpay_key_id'] ?? '');
-$razorpayKeySecret = trim($_POST['razorpay_key_secret'] ?? '');
-$upiId             = trim($_POST['upi_id'] ?? '');
-
-$taxStatus = isset($_POST['tax_status']) && $_POST['tax_status'] === '1' ? 1 : 0;
-$taxType   = trim($_POST['tax_type'] ?? 'exclusive');
-$taxRate   = (float)($_POST['tax_rate'] ?? 0);
-$gstNumber = strtoupper(trim($_POST['gst_number'] ?? ''));
-
-$removeFavicon = isset($_POST['remove_favicon']) && $_POST['remove_favicon'] === '1';
-$removeLogo    = isset($_POST['remove_logo']) && $_POST['remove_logo'] === '1';
-
-// Validation
-if ($siteName === '') {
-    echo json_encode(['success' => false, 'message' => 'Site name is required.']);
-    exit;
-}
-
-if ($emailAddress !== '' && !filter_var($emailAddress, FILTER_VALIDATE_EMAIL)) {
-    echo json_encode(['success' => false, 'message' => 'Invalid email address format.']);
-    exit;
-}
-
-if ($razorpayKeyId === '' || stripos($razorpayKeyId, 'rzp_') !== 0) {
-    echo json_encode(['success' => false, 'message' => 'Valid Razorpay Key ID starting with rzp_ is required.']);
-    exit;
-}
-
-if ($razorpayKeySecret === '' || strlen($razorpayKeySecret) < 10) {
-    echo json_encode(['success' => false, 'message' => 'Valid Razorpay Key Secret is required.']);
-    exit;
-}
-
-// UPI ID is optional — validate only if provided
-if ($upiId !== '' && !preg_match('/^[a-zA-Z0-9._-]{2,}@[a-zA-Z]{2,}$/', $upiId)) {
-    echo json_encode(['success' => false, 'message' => 'Invalid UPI ID format (e.g., aaradhanai@okicici).']);
-    exit;
-}
-
-if ($taxStatus === 1) {
-    if (!in_array($taxType, ['exclusive', 'inclusive'], true)) {
-        echo json_encode(['success' => false, 'message' => 'Please select a valid Tax Type.']);
-        exit;
-    }
-    if ($taxRate < 0 || $taxRate > 100) {
-        echo json_encode(['success' => false, 'message' => 'Tax rate must be between 0 and 100.']);
-        exit;
-    }
-    if ($gstNumber === '') {
-        echo json_encode(['success' => false, 'message' => 'GST Number is required when Tax is enabled.']);
-        exit;
-    }
-} else {
-    $taxType = 'exclusive';
-    $taxRate = 0.00;
-}
-
-if ($gstNumber !== '' && !preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/', $gstNumber)) {
-    echo json_encode(['success' => false, 'message' => 'Invalid 15-character GSTIN format.']);
-    exit;
-}
-
 try {
-    $adminRoot = realpath(__DIR__ . '/..');
-
-    // Fetch existing image paths
-    $stmt = $db->query("SELECT `favicon_image`, `logo_image` FROM `admin_settings` WHERE `id` = 1 LIMIT 1");
-    $current = $stmt->fetch(PDO::FETCH_ASSOC) ?: ['favicon_image' => null, 'logo_image' => null];
-
-    $faviconPath = $current['favicon_image'];
-    $logoPath    = $current['logo_image'];
-
-    // Delete old image file and clean up empty random/date directories
-    $deleteOldImage = function (?string $relPath) use ($adminRoot) {
-        if (empty($relPath) || !$adminRoot) return;
-        $fullFile = $adminRoot . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, ltrim($relPath, '/\\'));
-        if (is_file($fullFile)) {
-            @unlink($fullFile);
-        }
-        $randomDir = dirname($fullFile);
-        if (is_dir($randomDir) && count(scandir($randomDir)) === 2) {
-            @rmdir($randomDir);
-            $dateDir = dirname($randomDir);
-            if (is_dir($dateDir) && count(scandir($dateDir)) === 2) {
-                @rmdir($dateDir);
-            }
-        }
-    };
-
-    // Upload into uploads/settings/DD-MM-YYYY/6-digit-random/sanitized-filename.ext
-    $handleUpload = function (string $fieldName, string $label, array $allowedExts) use ($adminRoot) {
-        if (!isset($_FILES[$fieldName]) || $_FILES[$fieldName]['error'] === UPLOAD_ERR_NO_FILE) {
-            return null;
-        }
-        $file = $_FILES[$fieldName];
-        if ($file['error'] !== UPLOAD_ERR_OK) {
-            throw new RuntimeException('Error uploading ' . $label . ' file.');
-        }
-        if ($file['size'] > 3 * 1024 * 1024) {
-            throw new RuntimeException($label . ' must be under 3 MB.');
-        }
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        if (!in_array($ext, $allowedExts, true)) {
-            throw new RuntimeException('Invalid file format for ' . $label . '.');
-        }
-
-        $baseName = pathinfo($file['name'], PATHINFO_FILENAME);
-        $safeBase = preg_replace('/[^a-zA-Z0-9_-]+/', '-', $baseName);
-        $safeBase = trim($safeBase, '-') ?: strtolower(str_replace(' ', '-', $label));
-
-        $dateFolder   = date('d-m-Y');
-        $randomFolder = (string)random_int(100000, 999999);
-        $relDir       = 'uploads/settings/' . $dateFolder . '/' . $randomFolder;
-        $absDir       = $adminRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relDir);
-
-        if (!is_dir($absDir)) {
-            mkdir($absDir, 0755, true);
-        }
-
-        $finalFile = $safeBase . '.' . $ext;
-        if (!move_uploaded_file($file['tmp_name'], $absDir . DIRECTORY_SEPARATOR . $finalFile)) {
-            throw new RuntimeException('Failed to save uploaded ' . $label . ' file.');
-        }
-
-        return $relDir . '/' . $finalFile;
-    };
-
-    // Favicon removal / replacement
-    if ($removeFavicon && !empty($faviconPath)) {
-        $deleteOldImage($faviconPath);
-        $faviconPath = null;
+    $data=[];
+    foreach (['site_name'=>150,'mobile_number'=>30,'email_address'=>190,'address'=>16000,'currency'=>10,'currency_code'=>10,'razorpay_key_id'=>255,'razorpay_key_secret'=>255,'upi_id'=>255,'gst_number'=>15,'meta_title'=>255,'meta_description'=>500,'meta_keywords'=>1000] as $k=>$max) {
+        $data[$k]=settingsText($k,$max, $k==='currency'?'₹':($k==='currency_code'?'INR':''));
     }
-    $newFavicon = $handleUpload('favicon_image', 'Favicon', ['ico', 'png', 'svg', 'jpg', 'jpeg', 'webp']);
-    if ($newFavicon !== null) {
-        if (!empty($faviconPath)) {
-            $deleteOldImage($faviconPath);
+    foreach (['meta_title','meta_description','meta_keywords'] as $k) if (!array_key_exists($k,$_POST)) throw new InvalidArgumentException('Refresh settings before saving.');
+    $data['currency']=$data['currency']?:'₹'; $data['currency_code']=strtoupper($data['currency_code']?:'INR'); $data['gst_number']=strtoupper($data['gst_number']);
+    if (!$data['site_name']) throw new InvalidArgumentException('Site name is required.');
+    if ($data['email_address'] && !filter_var($data['email_address'],FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Invalid email address.');
+    if ($data['mobile_number'] && !preg_match('/^[0-9+\-\s()]{6,30}$/D',$data['mobile_number'])) throw new InvalidArgumentException('Invalid mobile number.');
+    if (!preg_match('/^rzp_[A-Za-z0-9_]+$/D',$data['razorpay_key_id']) || strlen($data['razorpay_key_secret'])<10) throw new InvalidArgumentException('Valid Razorpay credentials are required.');
+    if ($data['upi_id'] && !preg_match('/^[a-zA-Z0-9._-]{2,}@[a-zA-Z]{2,}$/D',$data['upi_id'])) throw new InvalidArgumentException('Invalid UPI ID.');
+    $data['tax_status']=($_POST['tax_status']??'')==='1'?1:0;
+    $data['tax_type']=$data['tax_status']?settingsText('tax_type',20):'exclusive';
+    $rate=$data['tax_status']?settingsText('tax_rate',10):'0';
+    if (!in_array($data['tax_type'],['inclusive','exclusive'],true) || !preg_match('/^\d{1,3}(?:\.\d{1,2})?$/D',$rate) || (float)$rate>100) throw new InvalidArgumentException('Invalid tax settings.');
+    $data['tax_rate']=$rate;
+    if (($data['tax_status'] && !$data['gst_number']) || ($data['gst_number'] && !preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/D',$data['gst_number']))) throw new InvalidArgumentException('Invalid or missing GSTIN.');
+    foreach (['mobile_number','email_address','address','upi_id','gst_number','meta_title','meta_description','meta_keywords'] as $k) if ($data[$k]==='') $data[$k]=null;
+    $db->beginTransaction();
+    $current=$db->query('SELECT favicon_image, logo_image FROM admin_settings WHERE id=1 FOR UPDATE')->fetch(PDO::FETCH_ASSOC);
+    if (!$current || !$root) throw new RuntimeException('Settings unavailable.');
+    foreach (['favicon_image'=>'remove_favicon','logo_image'=>'remove_logo'] as $field=>$flag) {
+        $data[$field]=($_POST[$flag]??'')==='1'?null:$current[$field];
+        $f=$_FILES[$field]??null;
+        if ($f && ($f['error']??null)!==UPLOAD_ERR_NO_FILE) {
+            if (($f['error']??null)!==UPLOAD_ERR_OK || !is_string($f['tmp_name']??null) || !is_uploaded_file($f['tmp_name']) || filesize($f['tmp_name'])>3145728) throw new InvalidArgumentException('Invalid image upload (maximum 3 MB).');
+            $mime=(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);
+            $types=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp'];
+            if ($field==='favicon_image') $types+=['image/x-icon'=>'ico','image/vnd.microsoft.icon'=>'ico'];
+            $info=@getimagesize($f['tmp_name']);
+            if (!isset($types[$mime]) || !$info || $info[0]*$info[1]>20000000) throw new InvalidArgumentException('Unsupported image. Use PNG, JPG, WEBP or favicon ICO.');
+            $dir='uploads/settings/'.date('d-m-Y').'/'.random_int(100000,999999);
+            if (!mkdir($root.'/'.$dir,0755,true)) throw new RuntimeException('Upload directory unavailable.');
+            $path=$dir.'/'.bin2hex(random_bytes(16)).'.'.$types[$mime];
+            if (!move_uploaded_file($f['tmp_name'],$root.'/'.$path)) throw new RuntimeException('Upload failed.');
+            $new[]=$path; $data[$field]=$path;
         }
-        $faviconPath = $newFavicon;
+        if ($data[$field]!==$current[$field]) $old[]=$current[$field];
     }
-
-    // Logo removal / replacement
-    if ($removeLogo && !empty($logoPath)) {
-        $deleteOldImage($logoPath);
-        $logoPath = null;
-    }
-    $newLogo = $handleUpload('logo_image', 'Site Logo', ['png', 'svg', 'jpg', 'jpeg', 'webp']);
-    if ($newLogo !== null) {
-        if (!empty($logoPath)) {
-            $deleteOldImage($logoPath);
-        }
-        $logoPath = $newLogo;
-    }
-
-    // Update row id = 1
-    $sql = "
-        UPDATE `admin_settings` SET
-            `site_name` = :site_name,
-            `mobile_number` = :mobile_number,
-            `email_address` = :email_address,
-            `address` = :address,
-            `currency` = :currency,
-            `currency_code` = :currency_code,
-            `razorpay_key_id` = :razorpay_key_id,
-            `razorpay_key_secret` = :razorpay_key_secret,
-            `upi_id` = :upi_id,
-            `tax_status` = :tax_status,
-            `tax_type` = :tax_type,
-            `tax_rate` = :tax_rate,
-            `gst_number` = :gst_number,
-            `favicon_image` = :favicon_image,
-            `logo_image` = :logo_image
-        WHERE `id` = 1
-    ";
-
-    $updateStmt = $db->prepare($sql);
-    $updateStmt->execute([
-        'site_name'           => $siteName,
-        'mobile_number'       => $mobileNumber !== '' ? $mobileNumber : null,
-        'email_address'       => $emailAddress !== '' ? $emailAddress : null,
-        'address'             => $address !== '' ? $address : null,
-        'currency'            => $currency,
-        'currency_code'       => $currencyCode,
-        'razorpay_key_id'     => $razorpayKeyId,
-        'razorpay_key_secret' => $razorpayKeySecret,
-        'upi_id'              => $upiId !== '' ? $upiId : null,
-        'tax_status'          => $taxStatus,
-        'tax_type'            => $taxType,
-        'tax_rate'            => $taxRate,
-        'gst_number'          => $gstNumber !== '' ? $gstNumber : null,
-        'favicon_image'       => $faviconPath,
-        'logo_image'          => $logoPath,
-    ]);
-
-    echo json_encode([
-        'success' => true,
-        'message' => 'AARADHANAI website & GST settings saved successfully.'
-    ]);
+    $sets=[]; foreach (array_keys($data) as $k) $sets[]='`'.$k.'` = :'.$k;
+    $stmt=$db->prepare('UPDATE admin_settings SET '.implode(', ',$sets).' WHERE id=1');
+    if (!$stmt->execute($data)) throw new RuntimeException('Update failed.');
+    $db->commit();
+    foreach ($old as $path) if (!in_array($path,[$data['logo_image'],$data['favicon_image']],true)) settingsDelete($path,$root);
+    settingsReply(200,'AARADHANAI settings saved successfully.');
 } catch (Throwable $e) {
-    http_response_code(400);
-    echo json_encode([
-        'success' => false,
-        'message' => $e->getMessage()
-    ]);
+    if ($db->inTransaction()) $db->rollBack();
+    foreach ($new as $path) settingsDelete($path,$root);
+    if ($e instanceof InvalidArgumentException) settingsReply(400,$e->getMessage());
+    error_log('Settings save failed: '.get_class($e));
+    settingsReply(500,'Unable to save settings. Please try again.');
 }

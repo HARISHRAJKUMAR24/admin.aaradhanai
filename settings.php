@@ -1,6 +1,11 @@
 <?php
 require_once __DIR__ . '/config/autoload.php';
 requireAdminLogin();
+if (!canAccessPage('settings')) { http_response_code(403); exit('Access denied.'); }
+if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+header('Cache-Control: no-store, private');
+$_SESSION['settings_csrf'] ??= bin2hex(random_bytes(32));
+function settingsEscape($value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
 $admin = getAuthenticatedAdmin();
 
@@ -152,10 +157,14 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                         </svg>
                         <span>Tax &amp; GST</span>
                     </button>
+                    <button type="button" class="st-tab inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-stone-600 hover:text-stone-900 transition cursor-pointer" data-tab="seo">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg> SEO Settings
+                    </button>
                 </div>
 
                 <!-- UNIFIED FORM -->
                 <form id="settingsForm" enctype="multipart/form-data" novalidate class="space-y-6">
+                    <input type="hidden" name="csrf" value="<?= settingsEscape($_SESSION['settings_csrf']) ?>">
                     <input type="hidden" id="remove_favicon" name="remove_favicon" value="0">
                     <input type="hidden" id="remove_logo" name="remove_logo" value="0">
 
@@ -264,11 +273,11 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                 <!-- SITE LOGO -->
                                 <div class="rounded-2xl border border-stone-200/80 bg-[#fcfbf9] p-5">
                                     <h4 class="text-xs font-bold uppercase tracking-wider text-stone-800">Site Logo</h4>
-                                    <p class="text-[11px] text-stone-500 mt-0.5 mb-3.5">PNG, SVG, JPG or WEBP — max 3 MB</p>
+                                    <p class="text-[11px] text-stone-500 mt-0.5 mb-3.5">PNG, JPG or WEBP — max 3 MB</p>
 
                                     <div id="logoZone" class="relative border-2 border-dashed border-stone-300 hover:border-amber-500 rounded-xl p-5 text-center bg-white cursor-pointer min-h-[180px] flex flex-col items-center justify-center transition">
                                         <input type="file" id="logo_image" name="logo_image"
-                                            accept=".png,.svg,.jpg,.jpeg,.webp,image/png,image/svg+xml,image/jpeg,image/webp"
+                                            accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                                             class="absolute inset-0 opacity-0 cursor-pointer">
 
                                         <div id="logoWrap" class="relative z-10" style="<?php echo $logoPath ? '' : 'display:none;'; ?>">
@@ -289,7 +298,7 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                             </svg>
                                             <p class="text-xs font-bold text-stone-700">Click or drag Site Logo here</p>
-                                            <p class="text-[11px] text-stone-400 mt-0.5">Recommended transparent PNG / SVG</p>
+                                            <p class="text-[11px] text-stone-400 mt-0.5">Recommended transparent PNG</p>
                                         </div>
                                     </div>
 
@@ -304,11 +313,11 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                 <!-- FAVICON -->
                                 <div class="rounded-2xl border border-stone-200/80 bg-[#fcfbf9] p-5">
                                     <h4 class="text-xs font-bold uppercase tracking-wider text-stone-800">Browser Favicon</h4>
-                                    <p class="text-[11px] text-stone-500 mt-0.5 mb-3.5">Square 32×32 or 64×64 (ICO, PNG, SVG) — max 3 MB</p>
+                                    <p class="text-[11px] text-stone-500 mt-0.5 mb-3.5">Square 32×32 or 64×64 (ICO, PNG) — max 3 MB</p>
 
                                     <div id="faviconZone" class="relative border-2 border-dashed border-stone-300 hover:border-amber-500 rounded-xl p-5 text-center bg-white cursor-pointer min-h-[180px] flex flex-col items-center justify-center transition">
                                         <input type="file" id="favicon_image" name="favicon_image"
-                                            accept=".ico,.png,.svg,image/x-icon,image/png,image/svg+xml,image/jpeg,image/webp"
+                                            accept=".ico,.png,image/x-icon,image/png,image/jpeg,image/webp"
                                             class="absolute inset-0 opacity-0 cursor-pointer">
 
                                         <div id="faviconWrap" class="relative z-10" style="<?php echo $faviconPath ? '' : 'display:none;'; ?>">
@@ -505,6 +514,15 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                         </div>
                     </div>
 
+                    <div class="st-panel" id="panel-seo">
+                      <div class="bg-white border border-stone-200 rounded-2xl p-5 sm:p-7 space-y-6">
+                        <div class="border-b border-stone-100 pb-4"><h3 class="font-bold text-lg">Search Engine Optimization</h3><p class="text-sm text-stone-500">Manage default public website metadata. Plain text only.</p></div>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6"><div class="space-y-5 min-w-0"><div><label for="meta_title" class="block text-xs font-bold mb-2">Meta Title</label><input type="text" id="meta_title" name="meta_title" maxlength="255" class="w-full rounded-xl border border-stone-200 bg-[#fcfbf9] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20" value="<?= settingsEscape($settings['meta_title'] ?? '') ?>"><div class="flex justify-between gap-2 text-xs text-stone-500 mt-1"><span>Recommended: 50–60 characters.</span><span id="meta_title_count"></span></div></div>
+<div><label for="meta_description" class="block text-xs font-bold mb-2">Meta Description</label><textarea rows="3" id="meta_description" name="meta_description" maxlength="500" class="w-full rounded-xl border border-stone-200 bg-[#fcfbf9] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20"><?= settingsEscape($settings['meta_description'] ?? '') ?></textarea><div class="flex justify-between gap-2 text-xs text-stone-500 mt-1"><span>Recommended: 150–160 characters.</span><span id="meta_description_count"></span></div></div>
+<div><label for="meta_keywords" class="block text-xs font-bold mb-2">Meta Keywords</label><textarea rows="3" id="meta_keywords" name="meta_keywords" maxlength="1000" class="w-full rounded-xl border border-stone-200 bg-[#fcfbf9] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20"><?= settingsEscape($settings['meta_keywords'] ?? '') ?></textarea><div class="flex justify-between gap-2 text-xs text-stone-500 mt-1"><span>Comma-separated keywords. Google does not use these for ranking.</span><span id="meta_keywords_count"></span></div></div>
+</div><div class="min-w-0 rounded-2xl border border-stone-200 p-5 self-start space-y-3 break-words"><p class="text-xs font-bold text-stone-500 uppercase">Search preview</p><p class="text-sm">https://aaradhanai.in</p><p id="seoPreviewTitle" class="text-lg text-blue-700 font-medium"></p><p id="seoPreviewDescription" class="text-sm text-stone-600"></p><p class="text-xs text-stone-400">Illustrative only. Search engines may rewrite snippets.</p></div></div>
+                      </div>
+                    </div>
                     <!-- SAVE ACTION BAR -->
                     <div class="bg-white border border-stone-200/90 rounded-2xl px-6 py-4 flex items-center justify-between gap-4 shadow-xs">
                         <p class="text-xs text-stone-500 hidden sm:block">
@@ -585,7 +603,7 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
         </div>
     </div>
 
-    <script src="<?= ADMIN_URL ?>/javascripts/settings.js"></script>
+    <script src="<?= ADMIN_URL ?>/javascripts/settings.js?v=seo1"></script>
 </body>
 
 </html>
