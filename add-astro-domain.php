@@ -277,7 +277,6 @@ $adRelatedChoices = $db->query('SELECT id,name FROM astro_domains WHERE trash_st
 
                     <section class="ad-panel ad-card" data-panel="ai" hidden>
                         <h2 class="font-bold mb-4">AI Configuration</h2>
-                        <p class="text-sm text-stone-500 mb-4">Enter your own provider name, API base URL, model ID and API key.</p>
                         <div id="aiControls" class="grid md:grid-cols-2 gap-4"></div><label class="block mt-4"><span class="ad-label">API Key</span><input class="ad-input" type="password" name="ai_api_key" autocomplete="new-password" maxlength="4096"></label>
                         <p class="text-xs text-stone-500 mt-3">Credentials are encrypted on the server. Use a native Gemini or Claude URL, or an OpenAI-compatible base URL. Model IDs are entered manually.</p>
                     </section>

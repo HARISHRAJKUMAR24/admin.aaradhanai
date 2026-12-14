@@ -188,36 +188,155 @@ $adRelatedChoices = $adRelatedStmt->fetchAll(PDO::FETCH_ASSOC);
             }
         }
     </style>
-<style>
-/* Scoped form-only design overrides */
-.aa-design-scope[style*="--aad-inputBackground:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea) {background-color:var(--aad-inputBackground) !important;}
-.aa-design-scope[style*="--aad-inputTextColor:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea) {color:var(--aad-inputTextColor) !important;}
-.aa-design-scope[style*="--aad-inputPadding:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea) {padding-inline:var(--aad-inputPadding) !important;}
-.aa-design-scope[style*="--aad-borderWidth:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea) {border-width:var(--aad-borderWidth) !important;}
-.aa-design-scope[style*="--aad-labelColor:"] label {color:var(--aad-labelColor) !important;}
-.aa-design-scope[style*="--aad-labelSize:"] label {font-size:var(--aad-labelSize) !important;}
-.aa-design-scope[style*="--aad-labelWeight:"] label {font-weight:var(--aad-labelWeight) !important;}
-.aa-design-scope[style*="--aad-headingColor:"] h2 {color:var(--aad-headingColor) !important;}
-.aa-design-scope[style*="--aad-headingSize:"] h2 {font-size:var(--aad-headingSize) !important;}
-.aa-design-scope[style*="--aad-placeholderColor:"] :is(input,textarea)::placeholder {color:var(--aad-placeholderColor) !important;}
-.aa-design-scope[style*="--aad-textareaHeight:"] textarea {min-height:var(--aad-textareaHeight) !important;}
-.aa-design-scope[style*="--aad-focusColor:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea):focus-visible {outline-color:var(--aad-focusColor) !important;}
-.aa-design-scope[style*="--aad-focusWidth:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea):focus-visible {outline-width:var(--aad-focusWidth) !important;outline-style:solid;}
-.aa-design-scope[style*="--aad-controlSize:"] :is(input[type=radio],input[type=checkbox]):not([hidden]) {width:var(--aad-controlSize) !important;}
-.aa-design-scope[style*="--aad-controlSize:"] :is(input[type=radio],input[type=checkbox]):not([hidden]) {height:var(--aad-controlSize) !important;}
-.aa-design-scope[style*="--aad-buttonBackground:"] :is(#generate,#wizardNext,#wizardBack,button[data-aa-design-button]) {background-color:var(--aad-buttonBackground) !important;}
-.aa-design-scope[style*="--aad-buttonTextColor:"] :is(#generate,#wizardNext,#wizardBack,button[data-aa-design-button]) {color:var(--aad-buttonTextColor) !important;}
-.aa-design-scope[style*="--aad-buttonRadius:"] :is(#generate,#wizardNext,#wizardBack,button[data-aa-design-button]) {border-radius:var(--aad-buttonRadius) !important;}
-.aa-design-scope[style*="--aad-buttonHeight:"] :is(#generate,#wizardNext,#wizardBack,button[data-aa-design-button]) {min-height:var(--aad-buttonHeight) !important;}
-.aa-design-scope[style*="--aad-buttonFontSize:"] :is(#generate,#wizardNext,#wizardBack,button[data-aa-design-button]) {font-size:var(--aad-buttonFontSize) !important;}
- .aa-design-scope[data-button-align="left"] :is(#generate,button[data-aa-design-button]){width:auto!important;margin-right:auto!important;display:block}
-.aa-design-scope[data-button-align="center"] :is(#generate,button[data-aa-design-button]){width:auto!important;margin-inline:auto!important;display:block}
-.aa-design-scope[data-button-align="right"] :is(#generate,button[data-aa-design-button]){width:auto!important;margin-left:auto!important;display:block}
-.aa-design-scope[data-button-align="stretch"] :is(#generate,button[data-aa-design-button]){width:100%!important}
-.aa-design-scope[data-form-shadow="none"]{box-shadow:none!important}.aa-design-scope[data-form-shadow="soft"]{box-shadow:0 4px 16px #0001}.aa-design-scope[data-form-shadow="strong"]{box-shadow:0 12px 36px #0002}
-@media(prefers-reduced-motion:no-preference){.aa-design-scope[data-form-animation="fade"]{animation:aaDesignFade .35s ease}.aa-design-scope[data-form-animation="rise"]{animation:aaDesignRise .35s ease}}@keyframes aaDesignFade{from{opacity:.3}to{opacity:1}}@keyframes aaDesignRise{from{opacity:.3;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    <style>
+        /* Scoped form-only design overrides */
+        .aa-design-scope[style*="--aad-inputBackground:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]), select, textarea) {
+            background-color: var(--aad-inputBackground) !important;
+        }
 
-</style>
+        .aa-design-scope[style*="--aad-inputTextColor:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]), select, textarea) {
+            color: var(--aad-inputTextColor) !important;
+        }
+
+        .aa-design-scope[style*="--aad-inputPadding:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]), select, textarea) {
+            padding-inline: var(--aad-inputPadding) !important;
+        }
+
+        .aa-design-scope[style*="--aad-borderWidth:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]), select, textarea) {
+            border-width: var(--aad-borderWidth) !important;
+        }
+
+        .aa-design-scope[style*="--aad-labelColor:"] label {
+            color: var(--aad-labelColor) !important;
+        }
+
+        .aa-design-scope[style*="--aad-labelSize:"] label {
+            font-size: var(--aad-labelSize) !important;
+        }
+
+        .aa-design-scope[style*="--aad-labelWeight:"] label {
+            font-weight: var(--aad-labelWeight) !important;
+        }
+
+        .aa-design-scope[style*="--aad-headingColor:"] h2 {
+            color: var(--aad-headingColor) !important;
+        }
+
+        .aa-design-scope[style*="--aad-headingSize:"] h2 {
+            font-size: var(--aad-headingSize) !important;
+        }
+
+        .aa-design-scope[style*="--aad-placeholderColor:"] :is(input, textarea)::placeholder {
+            color: var(--aad-placeholderColor) !important;
+        }
+
+        .aa-design-scope[style*="--aad-textareaHeight:"] textarea {
+            min-height: var(--aad-textareaHeight) !important;
+        }
+
+        .aa-design-scope[style*="--aad-focusColor:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]), select, textarea):focus-visible {
+            outline-color: var(--aad-focusColor) !important;
+        }
+
+        .aa-design-scope[style*="--aad-focusWidth:"] :is(input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([type=button]):not([type=submit]), select, textarea):focus-visible {
+            outline-width: var(--aad-focusWidth) !important;
+            outline-style: solid;
+        }
+
+        .aa-design-scope[style*="--aad-controlSize:"] :is(input[type=radio], input[type=checkbox]):not([hidden]) {
+            width: var(--aad-controlSize) !important;
+        }
+
+        .aa-design-scope[style*="--aad-controlSize:"] :is(input[type=radio], input[type=checkbox]):not([hidden]) {
+            height: var(--aad-controlSize) !important;
+        }
+
+        .aa-design-scope[style*="--aad-buttonBackground:"] :is(#generate, #wizardNext, #wizardBack, button[data-aa-design-button]) {
+            background-color: var(--aad-buttonBackground) !important;
+        }
+
+        .aa-design-scope[style*="--aad-buttonTextColor:"] :is(#generate, #wizardNext, #wizardBack, button[data-aa-design-button]) {
+            color: var(--aad-buttonTextColor) !important;
+        }
+
+        .aa-design-scope[style*="--aad-buttonRadius:"] :is(#generate, #wizardNext, #wizardBack, button[data-aa-design-button]) {
+            border-radius: var(--aad-buttonRadius) !important;
+        }
+
+        .aa-design-scope[style*="--aad-buttonHeight:"] :is(#generate, #wizardNext, #wizardBack, button[data-aa-design-button]) {
+            min-height: var(--aad-buttonHeight) !important;
+        }
+
+        .aa-design-scope[style*="--aad-buttonFontSize:"] :is(#generate, #wizardNext, #wizardBack, button[data-aa-design-button]) {
+            font-size: var(--aad-buttonFontSize) !important;
+        }
+
+        .aa-design-scope[data-button-align="left"] :is(#generate, button[data-aa-design-button]) {
+            width: auto !important;
+            margin-right: auto !important;
+            display: block
+        }
+
+        .aa-design-scope[data-button-align="center"] :is(#generate, button[data-aa-design-button]) {
+            width: auto !important;
+            margin-inline: auto !important;
+            display: block
+        }
+
+        .aa-design-scope[data-button-align="right"] :is(#generate, button[data-aa-design-button]) {
+            width: auto !important;
+            margin-left: auto !important;
+            display: block
+        }
+
+        .aa-design-scope[data-button-align="stretch"] :is(#generate, button[data-aa-design-button]) {
+            width: 100% !important
+        }
+
+        .aa-design-scope[data-form-shadow="none"] {
+            box-shadow: none !important
+        }
+
+        .aa-design-scope[data-form-shadow="soft"] {
+            box-shadow: 0 4px 16px #0001
+        }
+
+        .aa-design-scope[data-form-shadow="strong"] {
+            box-shadow: 0 12px 36px #0002
+        }
+
+        @media(prefers-reduced-motion:no-preference) {
+            .aa-design-scope[data-form-animation="fade"] {
+                animation: aaDesignFade .35s ease
+            }
+
+            .aa-design-scope[data-form-animation="rise"] {
+                animation: aaDesignRise .35s ease
+            }
+        }
+
+        @keyframes aaDesignFade {
+            from {
+                opacity: .3
+            }
+
+            to {
+                opacity: 1
+            }
+        }
+
+        @keyframes aaDesignRise {
+            from {
+                opacity: .3;
+                transform: translateY(8px)
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0)
+            }
+        }
+    </style>
 </head>
 
 <body class="h-screen overflow-hidden flex bg-[#f6f4f0] text-[#1f242d]">
@@ -283,7 +402,9 @@ $adRelatedChoices = $adRelatedStmt->fetchAll(PDO::FETCH_ASSOC);
                                     <label><span class="ad-label">Duration Count *</span><input class="ad-input" type="number" id="durationValue" min="1" max="9999" step="1" value="1"></label>
                                     <label><span class="ad-label">Duration Type *</span><select class="ad-input" id="durationUnit">
                                             <option value="days">Days</option>
-                                            <option value="months">Months</option><option value="years">Years</option><option value="mixed" hidden>Existing months + days</option>
+                                            <option value="months">Months</option>
+                                            <option value="years">Years</option>
+                                            <option value="mixed" hidden>Existing months + days</option>
                                         </select></label>
                                 </div>
                                 <input type="hidden" name="duration_months" value="0"><input type="hidden" name="customer_duration" value=""><input type="hidden" name="customer_duration_unit" value=""><input type="hidden" name="duration_days" value="0">
@@ -341,7 +462,6 @@ $adRelatedChoices = $adRelatedStmt->fetchAll(PDO::FETCH_ASSOC);
 
                     <section class="ad-panel ad-card" data-panel="ai" hidden>
                         <h2 class="font-bold mb-4">AI Configuration</h2>
-                        <p class="text-sm text-stone-500 mb-4">Enter your provider name, API Base URL, model ID and API key. Saved values are preserved; no provider defaults are applied.</p>
                         <div id="aiControls" class="grid md:grid-cols-2 gap-4"></div><label class="block mt-4"><span class="ad-label">API Key</span><input class="ad-input" type="password" name="ai_api_key" autocomplete="new-password" maxlength="4096"></label>
                         <p class="text-xs text-stone-500 mt-3"><?= $row['has_key'] ? 'API key saved. Leave blank to keep it. Enter a new key when switching API services.' : 'No API key saved. Enter a key to enable AI testing.' ?></p>
                     </section>
@@ -369,7 +489,9 @@ $adRelatedChoices = $adRelatedStmt->fetchAll(PDO::FETCH_ASSOC);
                         <h2 class="font-bold mb-2">Inter-Connect Domains</h2>
                         <p class="text-sm text-stone-500 mb-5">Choose related Astro Domains and customize the section title.</p>
                         <div id="adInterconnect" class="space-y-4"></div>
-                        <script type="application/json" id="adInterconnectChoices"><?= json_encode($adRelatedChoices, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) ?></script>
+                        <script type="application/json" id="adInterconnectChoices">
+                            <?= json_encode($adRelatedChoices, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>
+                        </script>
                     </section>
                     <section class="ad-panel ad-card" data-panel="report" hidden>
                         <h2 class="font-bold mb-4">Customer Report Time</h2>

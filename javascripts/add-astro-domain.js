@@ -77,6 +77,7 @@ function aaChoiceSvg(value) {
         },
 
         ai_config: {
+            name: '',
             provider: '',
             base_url: '',
             model: ''
@@ -1389,6 +1390,7 @@ function aaChoiceSvg(value) {
 
     function ai() {
         group('aiControls', cfg.ai_config, [
+            ['name', 'AI Configuration Name / Hint *'],
             ['provider', 'AI Provider'],
             ['base_url', 'API Base URL', { type: 'url' }],
             ['model', 'Model ID']
@@ -2192,6 +2194,7 @@ function aaChoiceSvg(value) {
 
                 if (data.ai_config) {
                     next.ai_config = {
+                        name: String(data.ai_config.name ?? '').trim(),
                         provider: String(data.ai_config.provider ?? '').trim(),
                         base_url: String(data.ai_config.base_url ?? '').trim(),
                         model: String(data.ai_config.model ?? '').trim()
@@ -2388,6 +2391,7 @@ function aaChoiceSvg(value) {
             return;
         }
 
+        if (!cfg.ai_config.name?.trim() || cfg.ai_config.name.trim().length > 150) { tab('ai'); dialog('Validation','Enter an AI configuration name (maximum 150 characters).'); return; }
         const published =
             ['published', 'scheduled'].includes(form.elements.publish_status?.value);
 
@@ -2921,14 +2925,31 @@ function aaChoiceSvg(value) {
         const search=el('input','ad-input'); search.placeholder='Search Astro Domains'; search.type='search'; root.append(search);
         const count=el('p','text-sm font-semibold text-amber-800'); root.append(count);
         const list=el('div','grid sm:grid-cols-2 gap-2 max-h-96 overflow-auto'); root.append(list);
+        const ordered=el('div','space-y-2 mt-4'); root.append(ordered);
+        let dragging=null;
+        function drawOrder(){
+            ordered.replaceChildren(el('h3','font-semibold','Selected domains — display order'));
+            v.domain_ids.forEach((id,index)=>{
+                const row=el('div','flex flex-wrap items-center gap-2 border rounded-xl p-3 bg-white');
+                const handle=el('span','cursor-move select-none','☰'); handle.draggable=true;
+                handle.ondragstart=e=>{dragging=id;e.dataTransfer.setData('text/plain',String(id));e.dataTransfer.effectAllowed='move';};
+                handle.ondragend=()=>{dragging=null;};
+                row.ondragover=e=>{if(dragging!==null)e.preventDefault();};
+                row.ondrop=e=>{e.preventDefault();const from=v.domain_ids.indexOf(dragging);dragging=null;if(from<0||from===index)return;checkpoint();move(v.domain_ids,from,index);draw();};
+                const up=btn('↑',()=>{checkpoint();move(v.domain_ids,index,index-1);draw();});up.disabled=index===0;up.setAttribute('aria-label','Move up');
+                const down=btn('↓',()=>{checkpoint();move(v.domain_ids,index,index+1);draw();});down.disabled=index===v.domain_ids.length-1;down.setAttribute('aria-label','Move down');
+                row.append(handle,el('span','font-bold text-amber-800',String(index+1)),el('span','flex-1 min-w-0 break-words',String(choices.find(c=>Number(c.id)===id)?.name??'Unavailable domain #'+id)),up,down);ordered.append(row);
+            });
+        }
         function draw() {
+            drawOrder();
             count.textContent=v.domain_ids.length+' selected (maximum 100)'; list.replaceChildren();
             const all=[...choices,...v.domain_ids.filter(id=>!choices.some(c=>Number(c.id)===id)).map(id=>({id,name:'Unavailable domain #'+id}))];
             for(const item of all) {
                 if(!String(item.name).toLowerCase().includes(search.value.toLowerCase())) continue;
                 const id=Number(item.id), label=el('label','flex items-center gap-3 border rounded-xl p-3 text-sm cursor-pointer');
                 const check=el('input','accent-amber-700');check.type='checkbox';check.checked=v.domain_ids.includes(id);
-                check.onchange=()=>{if(check.checked&&v.domain_ids.length>=100){check.checked=false;return;}checkpoint();v.domain_ids=check.checked?[...v.domain_ids,id]:v.domain_ids.filter(x=>x!==id);count.textContent=v.domain_ids.length+' selected (maximum 100)';};
+                check.onchange=()=>{if(check.checked&&v.domain_ids.length>=100){check.checked=false;return;}checkpoint();v.domain_ids=check.checked?[...v.domain_ids,id]:v.domain_ids.filter(x=>x!==id);draw();};
                 label.append(check,el('span','',String(item.name)));list.append(label);
             }
         }

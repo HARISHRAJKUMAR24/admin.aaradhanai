@@ -12,12 +12,39 @@ if (!canAccessPage('astro-domains') && !isSuperAdmin()) {
 $canAdd = isSuperAdmin() || canAccessPage('add-astro-domain');
 $canEdit = isSuperAdmin() || canAccessPage('edit-astro-domain');
 $canDelete = isSuperAdmin();
+$canSort = $canEdit;
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION['domain_delete_csrf'] ??= bin2hex(random_bytes(32));
 $notice = $_SESSION['domain_delete_notice'] ?? '';
 unset($_SESSION['domain_delete_notice']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (($_POST['action'] ?? '') === 'sort_domains') {
+        if (!$canSort || !is_string($_POST['csrf'] ?? null) || !hash_equals($_SESSION['domain_delete_csrf'], $_POST['csrf'])) {
+            http_response_code(403); exit('Access denied');
+        }
+        try {
+            $raw = $_POST['order'] ?? '';
+            if (!is_string($raw) || strlen($raw)>1000000) throw new RuntimeException('Invalid order');
+            $ids = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
+            if (!is_array($ids) || !array_is_list($ids) || !$ids) throw new RuntimeException('Invalid order');
+            foreach ($ids as $id) if (!is_int($id) || $id<1) throw new RuntimeException('Invalid ID');
+            $db->beginTransaction();
+            $current = array_map('intval', $db->query('SELECT id FROM astro_domains WHERE trash_status=0 ORDER BY id FOR UPDATE')->fetchAll(PDO::FETCH_COLUMN));
+            $check = $ids; sort($check, SORT_NUMERIC);
+            if ($check !== $current) throw new RuntimeException('Domain list changed');
+            $q = $db->prepare('UPDATE astro_domains SET sort_order=? WHERE id=? AND trash_status=0');
+            foreach ($ids as $i=>$id) $q->execute([$i+1,$id]);
+            $db->commit();
+            $_SESSION['domain_delete_notice']='Display order saved.';
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            error_log('Astro sort: '.$e->getMessage());
+            $_SESSION['domain_delete_notice']='Unable to save order. Refresh and try again.';
+        }
+        header('Location: '.adminUrl('astro-domains'),true,303); exit;
+    }
+
     if (!$canDelete || !is_string($_POST['csrf'] ?? null) || !hash_equals($_SESSION['domain_delete_csrf'], $_POST['csrf'])) {
         http_response_code(403);
         exit('Access denied');
@@ -60,7 +87,7 @@ $sql = "SELECT
             updated_at
         FROM astro_domains
         WHERE trash_status = 0
-        ORDER BY id DESC";
+        ORDER BY (sort_order = 0), sort_order ASC, id DESC";
 
 $stmt = $db->prepare($sql);
 $stmt->execute();
@@ -201,6 +228,15 @@ $langLabels = [
                     </form>
                 </section>
 
+                <?php if ($canSort && $domains): ?>
+                <form id="sortForm" method="post" action="<?= htmlspecialchars(adminUrl('astro-domains'), ENT_QUOTES, 'UTF-8') ?>" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4">
+                    <div><strong class="text-sm">Main display order</strong><p class="text-xs text-stone-500">Drag cards or use arrows. Clear filters before sorting.</p></div>
+                    <input type="hidden" name="action" value="sort_domains">
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['domain_delete_csrf'], ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="order" id="sortOrder">
+                    <button id="sortSave" disabled class="rounded-lg bg-amber-700 text-white px-4 py-2 text-sm disabled:opacity-50">Save Order</button>
+                </form>
+                <?php endif; ?>
                 <!-- Domains Grid -->
                 <?php if (empty($domains)): ?>
                     <section class="rounded-2xl bg-white border border-stone-200/90 p-10 text-center shadow-xs">
@@ -225,7 +261,7 @@ $langLabels = [
                     </section>
                 <?php else: ?>
                     <section id="domainsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-                        <?php foreach ($domains as $row): ?>
+                        <?php foreach ($domains as $position => $row): ?>
                             <?php
                             $id        = (int)$row['id'];
                             $editUrl   = 'edit-astro-domain.php?id=' . $id;
@@ -237,12 +273,20 @@ $langLabels = [
                             $isFree    = ((int)$row['is_free'] === 1);
                             $searchStr = strtolower($row['name'] . ' ' . $row['slug'] . ' ' . ($row['short_description'] ?? ''));
                             ?>
-                            <article data-search="<?= htmlspecialchars($searchStr) ?>"
+                            <article data-id="<?= $id ?>" data-search="<?= htmlspecialchars($searchStr) ?>"
                                 data-publish="<?= htmlspecialchars($row['publish_status']) ?>"
                                 data-status="<?= (int)$row['status'] ?>"
                                 class="domain-card group rounded-2xl bg-white border border-stone-200/90 hover:border-amber-400 hover:shadow-md transition-all flex flex-col justify-between overflow-hidden shadow-xs">
 
                                 <div>
+                                    <?php if ($canSort): ?>
+                                    <div class="flex items-center gap-2 p-2 border-b border-stone-200 bg-amber-50 text-xs">
+                                        <span class="sort-handle cursor-grab select-none" draggable="true" title="Drag to reorder">⠿ Drag</span>
+                                        <strong class="sort-number"><?= $position+1 ?></strong>
+                                        <button type="button" class="sort-up ml-auto border rounded px-2 py-1" aria-label="Move up">↑</button>
+                                        <button type="button" class="sort-down border rounded px-2 py-1" aria-label="Move down">↓</button>
+                                    </div>
+                                    <?php endif; ?>
                                     <!-- Image Box with object-contain -->
                                     <<?= $canEdit ? 'a' : 'div' ?> <?= $canEdit ? 'href="' . htmlspecialchars($editUrl, ENT_QUOTES, 'UTF-8') . '"' : '' ?>
                                         class="block relative h-36 bg-gradient-to-b from-amber-50/80 to-stone-100/70 border-b border-stone-100 p-3 flex items-center justify-center overflow-hidden">
@@ -405,6 +449,29 @@ $langLabels = [
             form.addEventListener('reset', () => setTimeout(filterDomains, 0));
             filterDomains();
         })();
+    </script>
+    <script>
+    (()=>{
+      const grid=document.getElementById('domainsGrid'), form=document.getElementById('sortForm');
+      if(!grid||!form)return;
+      const save=document.getElementById('sortSave'), order=document.getElementById('sortOrder');
+      const cards=()=>Array.from(grid.querySelectorAll('.domain-card'));
+      const filtered=()=>['liveSearchInput','publishFilter','statusFilter'].some(id=>document.getElementById(id).value.trim()!=='');
+      const initial=JSON.stringify(cards().map(c=>Number(c.dataset.id)));
+      let dragged=null;
+      function sync(){const all=cards(), blocked=filtered();order.value=JSON.stringify(all.map(c=>Number(c.dataset.id)));save.disabled=blocked||order.value===initial;
+        all.forEach((c,i)=>{c.querySelector('.sort-number').textContent=i+1;c.querySelector('.sort-up').disabled=blocked||i===0;c.querySelector('.sort-down').disabled=blocked||i===all.length-1;c.querySelector('.sort-handle').draggable=!blocked;});}
+      cards().forEach(c=>{
+        c.querySelector('.sort-up').onclick=()=>{if(!filtered()&&c.previousElementSibling)grid.insertBefore(c,c.previousElementSibling);sync();};
+        c.querySelector('.sort-down').onclick=()=>{if(!filtered()&&c.nextElementSibling)grid.insertBefore(c.nextElementSibling,c);sync();};
+        c.querySelector('.sort-handle').addEventListener('dragstart',e=>{if(filtered()){e.preventDefault();return;}dragged=c;e.dataTransfer.setData('text/plain',c.dataset.id);e.dataTransfer.effectAllowed='move';});
+        c.addEventListener('dragover',e=>{if(dragged&&!filtered())e.preventDefault();});
+        c.addEventListener('drop',e=>{if(!dragged||filtered())return;e.preventDefault();if(dragged!==c){const all=cards();grid.insertBefore(dragged,all.indexOf(dragged)<all.indexOf(c)?c.nextElementSibling:c);}dragged=null;sync();});
+        c.addEventListener('dragend',()=>{dragged=null;});
+      });
+      const filter=document.getElementById('domainFilterForm');['input','change','submit'].forEach(ev=>filter.addEventListener(ev,sync));filter.addEventListener('reset',()=>setTimeout(sync,0));
+      form.addEventListener('submit',e=>{sync();if(save.disabled)e.preventDefault();});sync();
+    })();
     </script>
 </body>
 

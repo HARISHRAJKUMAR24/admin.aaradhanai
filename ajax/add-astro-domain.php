@@ -487,6 +487,11 @@ try {
     $topicsConfig = postJson('topics_config');
     $reportTimeConfig = cleanReportTimes(postJson('report_time_config'));
     $interconnect = isset($_POST['interconnect_config']) ? adInterconnectValidate($db, postText('interconnect_config'), 0) : null;
+    if (is_array($interconnect) && isset($interconnect['domain_ids'])) {
+        $requested = postJson('interconnect_config')['domain_ids'] ?? [];
+        $allowed = array_map('intval', $interconnect['domain_ids']);
+        $interconnect['domain_ids'] = array_values(array_unique(array_filter($requested, static fn($id) => is_int($id) && in_array($id, $allowed, true))));
+    }
 
     $systemPrompt = postText('system_prompt');
 
@@ -634,7 +639,12 @@ try {
         );
     }
 
+    $aiName = $aiConfig['name'] ?? null;
+    if (!is_string($aiName) || trim($aiName) === '' || mb_strlen(trim($aiName)) > 150 || preg_match('/[<>\x00-\x1f\x7f]/u', $aiName)) {
+        throw new InvalidArgumentException('Enter a valid AI configuration name (maximum 150 characters).');
+    }
     $aiConfig = [
+        'name' => trim($aiName),
         'provider' => $provider,
         'base_url' => $baseUrl,
         'model' => $model
