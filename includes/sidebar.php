@@ -20,6 +20,10 @@ $sidebarCanAccess = static function ($page) use ($superAdmin) {
 
 $sidebarIcons = [
 
+    'calendar' => 'M3 5h18v16H3z M16 3v4 M8 3v4 M3 10h18 M8 14h2 M14 14h2 M8 17h2 M14 17h2',
+
+    'ai-overview' => 'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3z M19 3v4 M17 5h4',
+
     'dashboard' => 'M3 12l9-9 9 9 M5 10v11h5v-7h4v7h5V10',
 
     'customers' => 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2 M9 3a4 4 0 100 8 4 4 0 000-8 M22 21v-2a4 4 0 00-3-3.87 M16 3.13a4 4 0 010 7.75',
@@ -160,6 +164,14 @@ $sidebarSections = [
             ],
 
             [
+                'Daily Calendar',
+                'daily-calendar',
+                ['daily-calendar'],
+                'calendar',
+                $sidebarCanAccess('daily-calendar')
+            ],
+
+            [
                 'Add-on Tools',
                 'addon-tools',
                 ['addon-tools', 'add-addon-tool', 'edit-addon-tool', 'tool-test'],
@@ -173,6 +185,14 @@ $sidebarSections = [
                 ['report-data', 'data-view'],
                 'database',
                 $sidebarCanAccess('report-data')
+            ],
+
+            [
+                'AI Overview',
+                'ai-overview',
+                ['ai-overview'],
+                'ai-overview',
+                $sidebarCanAccess('ai-overview')
             ],
 
             [
