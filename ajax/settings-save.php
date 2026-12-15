@@ -21,6 +21,15 @@ function settingsText(string $key, int $max, string $default=''): string {
     if (preg_match('/[<>\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u',$v) || preg_match_all('/./us',$v)>$max) throw new InvalidArgumentException('Invalid text or length for '.$key.'.');
     return $v;
 }
+function settingsSocialUrl(string $key, array $hosts): ?string {
+    $url=settingsText($key,500);
+    if ($url==='') return null;
+    $parts=parse_url($url);
+    if (!filter_var($url,FILTER_VALIDATE_URL) || preg_match('/\s/u',$url) || str_contains($url,'\\') || !$parts || strtolower($parts['scheme']??'')!=='https' || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])) throw new InvalidArgumentException('Invalid HTTPS link for '.$key.'.');
+    $host=strtolower($parts['host']??'');
+    foreach ($hosts as $allowed) if ($host===$allowed || str_ends_with($host,'.'.$allowed)) return $url;
+    throw new InvalidArgumentException('Invalid platform link for '.$key.'.');
+}
 $new=[]; $old=[]; $root=realpath(__DIR__.'/..');
 function settingsDelete(?string $path, string $root): void {
     if (!$path || !preg_match('~^uploads/settings/\d{2}-\d{2}-\d{4}/\d{6}/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$~D',$path)) return;
@@ -32,7 +41,13 @@ try {
     foreach (['site_name'=>150,'mobile_number'=>30,'email_address'=>190,'address'=>16000,'currency'=>10,'currency_code'=>10,'razorpay_key_id'=>255,'razorpay_key_secret'=>255,'upi_id'=>255,'gst_number'=>15,'meta_title'=>255,'meta_description'=>500,'meta_keywords'=>1000] as $k=>$max) {
         $data[$k]=settingsText($k,$max, $k==='currency'?'₹':($k==='currency_code'?'INR':''));
     }
-    foreach (['meta_title','meta_description','meta_keywords'] as $k) if (!array_key_exists($k,$_POST)) throw new InvalidArgumentException('Refresh settings before saving.');
+    $social=['instagram_url'=>['instagram.com'],'facebook_url'=>['facebook.com','fb.com'],'youtube_url'=>['youtube.com','youtu.be'],'twitter_url'=>['x.com','twitter.com']];
+    foreach (array_merge(['meta_title','meta_description','meta_keywords','whatsapp_number'],array_keys($social)) as $k) if (!array_key_exists($k,$_POST)) throw new InvalidArgumentException('Refresh settings before saving.');
+    $whatsapp=settingsText('whatsapp_number',30);
+    $whatsapp=str_replace([' ','(',')','-'],'',$whatsapp);
+    if ($whatsapp!=='' && !preg_match('/^\+[1-9][0-9]{7,14}$/D',$whatsapp)) throw new InvalidArgumentException('Enter a valid WhatsApp number with country code.');
+    $data['whatsapp_number']=$whatsapp===''?null:$whatsapp;
+    foreach ($social as $key=>$hosts) $data[$key]=settingsSocialUrl($key,$hosts);
     $data['currency']=$data['currency']?:'₹'; $data['currency_code']=strtoupper($data['currency_code']?:'INR'); $data['gst_number']=strtoupper($data['gst_number']);
     if (!$data['site_name']) throw new InvalidArgumentException('Site name is required.');
     if ($data['email_address'] && !filter_var($data['email_address'],FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Invalid email address.');

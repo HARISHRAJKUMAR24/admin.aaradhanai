@@ -20,6 +20,16 @@ header('Cache-Control: no-store');
 
 $url = rtrim(ADMIN_URL, '/');
 
+// Read only public branding fields, independently of the builder data feed.
+$wbBrand = [];
+try {
+    $wbBrand = $db->query("SELECT site_name, logo_image FROM admin_settings WHERE id = 1 LIMIT 1")
+        ->fetch(PDO::FETCH_ASSOC) ?: [];
+} catch (Throwable $e) {
+    error_log('Website builder branding unavailable.');
+}
+
+
 $escape = static fn($value) => htmlspecialchars(
     (string) $value,
     ENT_QUOTES | ENT_SUBSTITUTE,
@@ -75,7 +85,9 @@ $version = static function (string $file): int {
             id="wb"
             class="wb-app flex-1 min-h-0"
             data-pane="list"
-            data-csrf="<?= $escape($_SESSION['website_csrf']) ?>">
+            data-csrf="<?= $escape($_SESSION['website_csrf']) ?>"
+             data-brand-name="<?= $escape($wbBrand['site_name'] ?? '') ?>"
+             data-brand-logo="<?= $escape($wbBrand['logo_image'] ?? '') ?>">
 
             <!-- ============ TOOLBAR ============ -->
 
@@ -264,7 +276,7 @@ $version = static function (string $file): int {
 
                     <p class="wb-note">
                         Imported sections are cleaned the same way the server cleans them.
-                        Scripts, PHP and unknown HTML/CSS are removed. Images are never imported.
+                        Scripts and PHP are not executed. Use {{site_name}}, {{site_logo}} and {{explore_button}} for live branding. Images are never imported.
                     </p>
 
                     <p id="wbImportError" class="wb-error" role="alert"></p>
@@ -291,7 +303,7 @@ $version = static function (string $file): int {
 
     <script src="<?= $escape($url) ?>/javascripts/main.js"></script>
 
-    <script src="<?= ADMIN_URL ?>/javascripts/website-builder.js"></script>
+    <script src="<?= $escape($url) ?>/javascripts/website-builder.js?v=<?= $version('javascripts/website-builder.js') ?>"></script>
 
 </body>
 

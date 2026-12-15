@@ -160,6 +160,7 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                     <button type="button" class="st-tab inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-stone-600 hover:text-stone-900 transition cursor-pointer" data-tab="seo">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg> SEO Settings
                     </button>
+                    <button type="button" class="st-tab inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-stone-600 hover:text-stone-900 transition cursor-pointer" data-tab="social"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10 6-3m-6 7 6 3"/></svg> Social Media</button>
                 </div>
 
                 <!-- UNIFIED FORM -->
@@ -207,6 +208,7 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
                                         class="w-full h-11 rounded-xl border border-stone-200 bg-[#fcfbf9] px-3.5 text-sm text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20">
                                 </div>
 
+                                <div class="min-w-0"><label for="whatsapp_number" class="block text-xs font-bold text-stone-700 mb-1.5">WhatsApp Number <span class="text-stone-400 font-normal">(optional)</span></label><input type="tel" name="whatsapp_number" id="whatsapp_number" value="<?= settingsEscape($settings['whatsapp_number'] ?? '') ?>" maxlength="30" placeholder="+91 98765 43210" class="w-full h-11 rounded-xl border border-stone-200 bg-[#fcfbf9] px-3.5 text-sm text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"></div>
                                 <div>
                                     <label for="email_address" class="block text-xs font-bold text-stone-700 mb-1.5">
                                         Email Address
@@ -523,6 +525,7 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
 </div><div class="min-w-0 rounded-2xl border border-stone-200 p-5 self-start space-y-3 break-words"><p class="text-xs font-bold text-stone-500 uppercase">Search preview</p><p class="text-sm">https://aaradhanai.in</p><p id="seoPreviewTitle" class="text-lg text-blue-700 font-medium"></p><p id="seoPreviewDescription" class="text-sm text-stone-600"></p><p class="text-xs text-stone-400">Illustrative only. Search engines may rewrite snippets.</p></div></div>
                       </div>
                     </div>
+<div class="st-panel" id="panel-social"><div class="bg-white border border-stone-200 rounded-2xl p-5 sm:p-7 space-y-6"><div class="border-b border-stone-100 pb-4"><h3 class="font-bold text-lg">Social Media Profiles</h3><p class="text-sm text-stone-500">Enter official HTTPS profile or channel links. Leave unused platforms empty.</p></div><div class="grid grid-cols-1 md:grid-cols-2 gap-5"><div class="min-w-0"><label for="instagram_url" class="block text-xs font-bold text-stone-700 mb-1.5">Instagram <span class="text-stone-400 font-normal">(optional)</span></label><input type="url" name="instagram_url" id="instagram_url" value="<?= settingsEscape($settings['instagram_url'] ?? '') ?>" maxlength="500" placeholder="https://www.instagram.com/aaradhanai/" class="w-full h-11 rounded-xl border border-stone-200 bg-[#fcfbf9] px-3.5 text-sm text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"></div><div class="min-w-0"><label for="facebook_url" class="block text-xs font-bold text-stone-700 mb-1.5">Facebook <span class="text-stone-400 font-normal">(optional)</span></label><input type="url" name="facebook_url" id="facebook_url" value="<?= settingsEscape($settings['facebook_url'] ?? '') ?>" maxlength="500" placeholder="https://www.facebook.com/aaradhanai/" class="w-full h-11 rounded-xl border border-stone-200 bg-[#fcfbf9] px-3.5 text-sm text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"></div><div class="min-w-0"><label for="youtube_url" class="block text-xs font-bold text-stone-700 mb-1.5">YouTube <span class="text-stone-400 font-normal">(optional)</span></label><input type="url" name="youtube_url" id="youtube_url" value="<?= settingsEscape($settings['youtube_url'] ?? '') ?>" maxlength="500" placeholder="https://www.youtube.com/@aaradhanai" class="w-full h-11 rounded-xl border border-stone-200 bg-[#fcfbf9] px-3.5 text-sm text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"></div><div class="min-w-0"><label for="twitter_url" class="block text-xs font-bold text-stone-700 mb-1.5">Twitter (X) <span class="text-stone-400 font-normal">(optional)</span></label><input type="url" name="twitter_url" id="twitter_url" value="<?= settingsEscape($settings['twitter_url'] ?? '') ?>" maxlength="500" placeholder="https://x.com/aaradhanai" class="w-full h-11 rounded-xl border border-stone-200 bg-[#fcfbf9] px-3.5 text-sm text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"></div></div></div></div>
                     <!-- SAVE ACTION BAR -->
                     <div class="bg-white border border-stone-200/90 rounded-2xl px-6 py-4 flex items-center justify-between gap-4 shadow-xs">
                         <p class="text-xs text-stone-500 hidden sm:block">
@@ -603,7 +606,7 @@ $logoPath    = !empty($settings['logo_image'])    ? ADMIN_URL . '/' . ltrim($set
         </div>
     </div>
 
-    <script src="<?= ADMIN_URL ?>/javascripts/settings.js?v=seo1"></script>
+    <script src="<?= ADMIN_URL ?>/javascripts/settings.js?v=social1"></script>
 </body>
 
 </html>

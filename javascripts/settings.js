@@ -174,7 +174,7 @@
 
     /* ---------- TABS (PERSISTS ACTIVE TAB) ---------- */
     function activateTab(tabName) {
-        if (!["general","branding","payment","tax","seo"].includes(tabName)) return;
+        if (!["general","branding","payment","tax","seo","social"].includes(tabName)) return;
         const tabBtn = document.querySelector('.st-tab[data-tab="' + tabName + '"]');
         const panel = document.getElementById("panel-" + tabName);
         if (!tabBtn || !panel) return;
@@ -446,6 +446,24 @@
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
             activateTab("general");
             return showError("Please enter a valid email address.", "General Settings");
+        }
+
+        const whatsapp = document.getElementById("whatsapp_number").value.trim();
+        if (whatsapp && !/^\+[1-9][0-9]{7,14}$/.test(whatsapp.replace(/[ ()-]/g, ""))) {
+            activateTab("general");
+            return showError("Enter WhatsApp number with country code, e.g. +91 98765 43210.", "General Settings");
+        }
+        const socialHosts = {"instagram_url": ["instagram.com"], "facebook_url": ["facebook.com", "fb.com"], "youtube_url": ["youtube.com", "youtu.be"], "twitter_url": ["x.com", "twitter.com"]};
+        for (const [key, hosts] of Object.entries(socialHosts)) {
+            const value = document.getElementById(key).value.trim();
+            if (!value) continue;
+            try {
+                const url = new URL(value);
+                if (value.length > 500 || /[\s\\<>]/.test(value) || url.protocol !== "https:" || url.username || url.password || url.port || !hosts.some(h => url.hostname === h || url.hostname.endsWith("." + h))) throw new Error();
+            } catch (_) {
+                activateTab("social");
+                return showError("Enter a valid HTTPS link for " + key.replace("_url", "") + ".", "Social Media");
+            }
         }
 
         if (!keyId) {

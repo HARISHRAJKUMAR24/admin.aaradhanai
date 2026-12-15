@@ -297,6 +297,19 @@
     const isDirty = section =>
         saved.get(section.id) !== JSON.stringify(section);
 
+    function brandLogoURL() {
+        const st = liveData.admin_settings || {};
+        for (const candidate of [st.logo_image, root.dataset.brandLogo]) {
+            const raw = String(candidate || '').trim();
+            if (!raw || /[\\\x00-\x20]/.test(raw) || raw.startsWith('//')) continue;
+            try {
+                const u = /^https?:\/\//i.test(raw) ? new URL(raw) : appUrl(raw);
+                if (u.origin === location.origin && /^https?:$/.test(u.protocol) && !u.username && !u.password) return u.href;
+            } catch (_) {}
+        }
+        return '';
+    }
+
     function sectionImageURL(section) {
         if (section.assetPath) {
             return appUrl(section.assetPath).href;
@@ -306,8 +319,8 @@
             url.searchParams.set('id', section.asset);
             return url.href;
         }
-        if (section.type === 'header' && liveData.admin_settings?.logo_image) {
-            return appUrl(liveData.admin_settings.logo_image).href;
+        if (section.type === 'header') {
+            return brandLogoURL();
         }
         return '';
     }
@@ -685,7 +698,17 @@
                 `</${tag}>`;
         }
 
-        return Array.from(template.content.childNodes, walk).join('');
+        const clean = Array.from(template.content.childNodes, walk).join('');
+        const st = liveData.admin_settings || {};
+        const name = String(st.site_name || root.dataset.brandName || 'AARADHANAI');
+        const logo = brandLogoURL();
+        const values = {
+            site_name: esc(name),
+            site_logo: logo ? `<img class="wb-dynamic-logo" src="${esc(logo)}" alt="${esc(name)}">` : esc(name),
+            explore_button: '<a class="wb-hero-action-link" href="#services">Explore predictions →</a>'
+        };
+        return clean.replace(/<span class="wb-(site-name|site-logo|hero-action)"><\/span>|\{\{\s*(site_name|site_logo|explore_button)\s*\}\}/g,
+            (_, marker, token) => values[token || ({'site-name':'site_name','site-logo':'site_logo','hero-action':'explore_button'})[marker]]);
     }
 
     // ==========================================
@@ -713,7 +736,7 @@
             'flex-direction', 'flex-wrap', 'grid-template-columns',
             'animation', 'animation-direction', 'animation-duration',
             'transform', 'transform-style', 'perspective', 'box-shadow',
-            'transition', 'filter', 'backdrop-filter'
+            'transition', 'filter', 'backdrop-filter', 'object-fit', 'object-position', 'min-width', 'max-height', 'flex', 'flex-shrink', 'flex-grow', 'box-sizing', 'text-decoration', 'align-self', 'backface-visibility'
         ]);
 
         const cleanDecls = block => block
@@ -744,17 +767,35 @@
 
         const withoutKf = src.replace(/@keyframes\s+[a-zA-Z][a-zA-Z0-9_-]{0,40}\s*\{(?:[^{}]|\{[^{}]*\})*\}/gi, '');
 
-        for (const rule of withoutKf.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
-            const selector = rule[1].trim();
-            if (!/^(?:&|[a-zA-Z][a-zA-Z0-9-]*|\.[a-zA-Z][a-zA-Z0-9_-]*)(?:[ ]+(?:[a-zA-Z][a-zA-Z0-9-]*|\.[a-zA-Z][a-zA-Z0-9_-]*))*$/.test(selector)) {
-                continue;
+        function scopedRules(source, depth = 0) {
+            if (depth > 4) return '';
+            let result = '', pos = 0;
+            source = source.replace(/\/\*[\s\S]*?\*\//g, '');
+            while (pos < source.length) {
+                const open = source.indexOf('{', pos);
+                if (open < 0) break;
+                const selector = source.slice(pos, open).trim();
+                let level = 1, end = open + 1;
+                while (end < source.length && level) {
+                    if (source[end] === '{') level++;
+                    if (source[end] === '}') level--;
+                    end++;
+                }
+                if (level) break;
+                const body = source.slice(open + 1, end - 1);
+                pos = end;
+                if (/^@media\s+\((?:min|max)-width:\s*\d{1,4}px\)$/i.test(selector)) {
+                    result += selector + '{' + scopedRules(body, depth + 1) + '}';
+                    continue;
+                }
+                const selectors = selector.split(',').map(v => v.trim());
+                if (!selectors.every(v => /^(?:&|[a-zA-Z][a-zA-Z0-9-]*|\.[a-zA-Z][a-zA-Z0-9_-]*)(?:[ ]+(?:[a-zA-Z][a-zA-Z0-9-]*|\.[a-zA-Z][a-zA-Z0-9_-]*))*$/.test(v))) continue;
+                const declarations = cleanDecls(body);
+                if (declarations) result += selectors.map(v => '#section-' + id + (v === '&' ? '' : ' ' + v.replace(/^&\s*/, ''))).join(',') + '{' + declarations + '}';
             }
-            const declarations = cleanDecls(rule[2]);
-            if (declarations) {
-                const scope = '#section-' + id;
-                output += scope + (selector === '&' ? '' : ' ' + selector.replace(/^&\s*/, '')) + '{' + declarations + '}';
-            }
+            return result;
         }
+        output += scopedRules(withoutKf);
 
         return output;
     }
@@ -966,6 +1007,8 @@ section { background: var(--bg); color: var(--fg); padding: var(--pad); border-r
 p { line-height: 1.7; margin: 0 0 10px; }
 small { display: block; margin-bottom: 8px; font-size: 11px; letter-spacing: 1px; opacity: .8; }
 
+.wb-dynamic-logo { display:block; width:100%; height:100%; max-width:150px; max-height:150px; object-fit:contain; margin:auto; }
+.wb-hero-action-link { display:inline-block; color:inherit; text-decoration:none; }
 .section-image { display: block; max-width: 100%; max-height: 400px; object-fit: contain; border-radius: 12px; }
 .ph { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 180px;
       border: 2px dashed var(--accent); border-radius: 12px; color: var(--accent); font-weight: 700; opacity: .8; }
