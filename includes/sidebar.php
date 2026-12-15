@@ -163,13 +163,6 @@ $sidebarSections = [
                 $sidebarCanAccess('astro-domains')
             ],
 
-            [
-                'Daily Calendar',
-                'daily-calendar',
-                ['daily-calendar'],
-                'calendar',
-                $sidebarCanAccess('daily-calendar')
-            ],
 
             [
                 'Add-on Tools',
