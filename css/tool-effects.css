@@ -1,0 +1,46 @@
+.tb3d{position:relative;min-width:0;isolation:isolate;--tb3-bg:#30111e;--tb3-accent:#d6ad71;--tb3-gradient:#80503d;--tb3-duration:3500ms;--tb3-loop:infinite}
+.tb3d.tb3-depth{box-shadow:0 5px 0 #0002,0 16px 36px #0002,inset 0 1px 0 #fff4}
+.tb3d pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;font-family:inherit}
+.tb3d table{max-width:100%;overflow-wrap:anywhere}
+.tb3d .tb3-stage{position:relative;display:grid;place-items:center;min-height:clamp(210px,34vw,310px);width:100%;perspective:900px;isolation:isolate}
+.tb3-motion{position:relative;display:grid;place-items:center;width:min(75%,210px);aspect-ratio:1;isolation:isolate;transform-style:preserve-3d}
+.tb3-shape{position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at 28% 18%,#fff7 0%,transparent 38%),linear-gradient(145deg,var(--tb3-accent),var(--tb3-gradient));box-shadow:inset 0 2px 4px #fffa,inset 0 -12px 25px #0004,0 16px 36px #0005}
+.tb3d .tb3-value{position:relative;z-index:1;display:block;width:100%;max-width:100%;padding:12px 4px;margin:0!important;text-align:center;font-size:min(var(--tb3-value-size,64px),clamp(22px,8vw,64px))!important;line-height:1.12!important;font-weight:800;text-shadow:0 2px 4px #0008;white-space:normal;overflow-wrap:anywhere}
+[data-tb-effect=coin] .tb3-shape{border-radius:50%;background:radial-gradient(circle at 30% 25%,#fff6c9,#eac276 46%,#925418 86%);border:8px double #ffdfa0;box-shadow:0 9px 0 #754018,0 19px 25px #0007,inset 0 0 0 4px #b37a36}
+[data-tb-effect=coin] .tb3-value{color:#48220d;text-shadow:0 1px 0 #ffe5ad}
+[data-tb-effect=orb] .tb3-shape{border-radius:50%;background:radial-gradient(circle at 28% 18%,#fff9 0,transparent 30%),radial-gradient(circle at 35% 32%,var(--tb3-accent),var(--tb3-gradient) 55%,var(--tb3-bg) 95%)}
+[data-tb-effect=ring] .tb3-shape{border-radius:50%;background:radial-gradient(circle,var(--tb3-bg) 54%,var(--tb3-accent) 56%,var(--tb3-gradient) 68%,transparent 70%);box-shadow:0 0 34px #ffffff19,inset 0 0 28px #ffffff17}
+[data-tb-effect=cube] .tb3-shape{border-radius:16%;transform:rotate(-8deg) skewY(-6deg);box-shadow:10px 11px 0 var(--tb3-bg),19px 22px 25px #0005,inset 0 2px 4px #fff8}
+[data-tb-effect=heart] .tb3-shape{inset:7%;background:linear-gradient(135deg,#ffb3c2 0%,#bd3561 55%,#6c153e);transform:rotate(-45deg);border-radius:13% 0 13% 13%;box-shadow:none;filter:drop-shadow(0 12px 14px #0005)}
+[data-tb-effect=heart] .tb3-shape:before,[data-tb-effect=heart] .tb3-shape:after{content:"";position:absolute;width:100%;height:100%;background:inherit;border-radius:50%}
+[data-tb-effect=heart] .tb3-shape:before{top:-50%;left:0}
+[data-tb-effect=heart] .tb3-shape:after{left:50%;top:0}
+[data-tb-effect=heart] .tb3-motion{width:min(53%,145px);margin-top:20px}
+[data-tb-effect=heart] .tb3-value{transform:translateY(-8px)}
+[data-tb-effect=gem] .tb3-shape{clip-path:polygon(50% 0,91% 25%,100% 62%,50% 100%,0 62%,9% 25%);background:conic-gradient(from 35deg at 50% 49%,var(--tb3-accent),var(--tb3-gradient),var(--tb3-accent),var(--tb3-bg),var(--tb3-accent))}
+.tb3-orbit{pointer-events:none;position:absolute;width:min(92%,290px);aspect-ratio:1;border:1px dashed var(--tb3-accent);border-radius:50%;opacity:.55;transform:rotateX(30deg);animation:tb3Orbit var(--tb3-duration) linear var(--tb3-loop)}
+.tb3-shadow:after{content:"";position:absolute;bottom:4%;width:42%;height:12px;border-radius:50%;background:#0008;filter:blur(8px);z-index:-1;animation:tb3Shadow var(--tb3-duration) ease-in-out var(--tb3-loop)}
+.tb3-sparkle:before{content:"";position:absolute;inset:8%;z-index:-1;pointer-events:none;background:radial-gradient(circle at 10% 20%,#fff 0 1px,transparent 3px),radial-gradient(circle at 90% 35%,#fff 0 1px,transparent 3px),radial-gradient(circle at 17% 76%,#fff 0 1px,transparent 3px),radial-gradient(circle at 85% 86%,#fff 0 1px,transparent 3px);animation:tb3Sparkle var(--tb3-duration) ease-in-out var(--tb3-loop)}
+.tb3-surface[data-tb-effect=glass]{background-image:linear-gradient(135deg,#fff3,transparent 42%,#fff1)!important;box-shadow:inset 0 1px 1px #fff8,0 8px 24px #0003;border:1px solid #ffffff55}
+.tb3-surface[data-tb-effect=card],.tb3-surface[data-tb-effect=tilt]{box-shadow:0 6px 0 #0003,0 18px 28px #0003,inset 0 1px 0 #fff5}
+@media(hover:hover){.tb3-surface[data-tb-effect=tilt]:hover{transform:perspective(850px) rotateX(3deg) rotateY(-3deg);transition:transform .3s}}
+.tb3d[data-tb-animation=float] .tb3-motion,.tb3d[data-tb-animation=float] .tb3-surface-value{animation:tb3Float var(--tb3-duration) ease-in-out var(--tb3-loop)}
+.tb3d[data-tb-animation=float]:not(:has(.tb3-stage)) > .result-number,.tb3d[data-tb-animation=float]:not(:has(.tb3-stage)) > pre{animation:tb3Float var(--tb3-duration) ease-in-out var(--tb3-loop)}
+.tb3d[data-tb-animation=fade] .tb3-motion{animation:tb3Fade .6s both}
+.tb3d[data-tb-animation=scale] .tb3-motion{animation:tb3Scale .6s both}
+.tb3d[data-tb-animation=slide] .tb3-motion{animation:tb3Slide .6s both}
+.tb3-rotate .tb3-shape{animation:tb3Rotate var(--tb3-duration) ease-in-out var(--tb3-loop)}
+.tb3-pulse-shadow{animation:tb3Pulse var(--tb3-duration) ease-in-out var(--tb3-loop)}
+@keyframes tb3Float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes tb3Orbit{to{transform:rotateX(30deg) rotateZ(360deg)}}
+@keyframes tb3Rotate{0%,100%{rotate:y -8deg}50%{rotate:y 12deg}}
+@keyframes tb3Shadow{50%{transform:scale(.82);opacity:.55}}
+@keyframes tb3Sparkle{50%{opacity:.25}}
+@keyframes tb3Fade{from{opacity:0}to{opacity:1}}
+@keyframes tb3Scale{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:scale(1)}}
+@keyframes tb3Slide{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes tb3Pulse{50%{box-shadow:0 11px 28px #0004}}
+@media(max-width:600px){#result:has(.tb3d){grid-template-columns:minmax(0,1fr)!important}.tb3d .tb3-stage{min-height:220px}.tb3d .tb3-value{font-size:min(var(--tb3-value-size,54px),clamp(22px,9vw,54px))!important}}
+@media(prefers-reduced-motion:reduce){.tb3d,.tb3d *,.tb3d:before,.tb3d:after,.tb3d *:before,.tb3d *:after{animation:none!important;transition:none!important}}
+
+#tbResult .tb3d{min-width:0} #tbResult .tb3d pre{white-space:pre-wrap;overflow-wrap:anywhere} @media(max-width:600px){#tbResult{grid-template-columns:minmax(0,1fr)!important}}

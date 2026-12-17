@@ -81,13 +81,18 @@ try {
         $db->beginTransaction();
         try {
             $actual = array_map('intval', $db->query('SELECT id FROM addon_tools ORDER BY id FOR UPDATE')->fetchAll(PDO::FETCH_COLUMN));
-            $check = $ids; sort($check, SORT_NUMERIC);
+            $check = $ids;
+            sort($check, SORT_NUMERIC);
             if ($check !== $actual) throw new RuntimeException('Tool list changed. Reload and try again.');
             $q = $db->prepare('UPDATE addon_tools SET sort_order=? WHERE id=?');
-            foreach ($ids as $i => $v) $q->execute([$i+1, $v]);
+            foreach ($ids as $i => $v) $q->execute([$i + 1, $v]);
             $db->commit();
-        } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
-        header('Location: addon-tools.php?saved_order=1', true, 303); exit;
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
+        }
+        header('Location: addon-tools.php?saved_order=1', true, 303);
+        exit;
     }
     $oldImage = $r['main_image'];
     $oldConfig = json_decode($r['config_json'], true) ?: [];
@@ -1015,74 +1020,381 @@ foreach ($rows as $rowItem) {
         .tb [data-panel][hidden] {
             display: none !important
         }
-    
-        #tbDeviceControls {display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
-        #tbDeviceControls button {background:#fff;color:#57534e;border:1px solid #e7dfd4}
-        #tbDeviceControls button[aria-pressed=true] {background:var(--accent);color:white;border-color:var(--accent)}
-        .tb-json-actions {display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-        @media(min-width:1001px){#tbLayout.tb-form-active>div:first-child {position:static;max-height:none;overflow:visible;padding-right:0} #tbLayout.tb-form-active>.tb-preview {position:sticky;top:16px;align-self:start;max-height:calc(100dvh - 120px);overflow-y:auto;scrollbar-width:thin}}
-        .tb .tb-add-field-row {display:flex;align-items:flex-end;gap:10px;margin-bottom:16px}.tb .tb-add-field-row label{flex:1;min-width:0;margin:0}.tb .tb-add-field-row button{flex:0 0 auto;min-height:42px;padding:10px 16px}.tb .tb-json-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+
+        #tbDeviceControls {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin: 0 0 16px
+        }
+
+        #tbDeviceControls button {
+            background: #fff;
+            color: #57534e;
+            border: 1px solid #e7dfd4
+        }
+
+        #tbDeviceControls button[aria-pressed=true] {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent)
+        }
+
+        .tb-json-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 10px
+        }
+
+        @media(min-width:1001px) {
+            #tbLayout.tb-form-active>div:first-child {
+                position: static;
+                max-height: none;
+                overflow: visible;
+                padding-right: 0
+            }
+
+            #tbLayout.tb-form-active>.tb-preview {
+                position: sticky;
+                top: 16px;
+                align-self: start;
+                max-height: calc(100dvh - 120px);
+                overflow-y: auto;
+                scrollbar-width: thin
+            }
+        }
+
+        .tb .tb-add-field-row {
+            display: flex;
+            align-items: flex-end;
+            gap: 10px;
+            margin-bottom: 16px
+        }
+
+        .tb .tb-add-field-row label {
+            flex: 1;
+            min-width: 0;
+            margin: 0
+        }
+
+        .tb .tb-add-field-row button {
+            flex: 0 0 auto;
+            min-height: 42px;
+            padding: 10px 16px
+        }
+
+        .tb .tb-json-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 10px
+        }
 
 
         /* Responsive studio presentation only */
-        .tb {container-type:inline-size; max-width:1500px}
-        .tb-stats {grid-template-columns:repeat(3,minmax(0,1fr))}
-        .tb-hero,.tb-card {box-shadow:0 2px 12px #39241508}
-        .tb .btn,.tb button {white-space:normal; min-height:40px; text-align:center}
-        .tb .secondary {background:#fff;color:#794014;border:1px solid #e2d4c1}
-        .tb-row-actions {display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start}
-        .tb-row-actions .btn {white-space:nowrap;min-height:38px;padding:8px 14px}
-        .tb-tool-list td:first-child {width:auto;overflow-wrap:normal}
-        .tb-tool-list td:last-child {width:30%}
-        .tb-tool-list td small {display:inline-block;margin-top:4px;overflow-wrap:anywhere}
-        .tb-save-actions {padding:16px;background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:20px}
-        .tb-save-actions>* {flex:1 1 130px}
-        .tb-tabs {overflow-x:auto}
-        .tb input,.tb select,.tb textarea {min-width:0;max-width:100%}
-        @container (max-width:900px) {
-            .tb-layout,.tb-grid {grid-template-columns:minmax(0,1fr)}
-            #tbLayout.tb-form-active>.tb-preview {position:static;max-height:none;overflow:visible}
-        }
-        @container (max-width:560px) {
-            .tb-stats {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-            .tb-stat-card {padding:10px 8px;min-width:0}
-            .tb-stat-label {font-size:11px;overflow-wrap:anywhere}
-            .tb-stat-sub {display:none}
-            .tb-stat-value {font-size:24px}
-            .tb-hero {padding:16px;gap:12px}
-            .tb-hero>.tb-actions {width:100%}
-            .tb-hero>.tb-actions>* {flex:1 1 100px}
-            .tb-tool-list table,.tb-tool-list tbody {display:block;width:100%}
-            .tb-tool-list thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-            .tb-tool-list tr {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:14px 0;border-bottom:1px solid var(--line);align-items:start}
-            .tb-tool-list td,.tb-tool-list td:first-child,.tb-tool-list td:last-child {display:block;width:auto;padding:0;border:0;min-width:0}
-            .tb-tool-list td:last-child {grid-column:1/-1}
-            .tb-row-actions .btn {flex:1 1 0}
-            .tb-save-actions {gap:8px;padding:12px}
-            .tb-save-actions>button {flex-basis:100%}
-            .tb .tb-add-field-row {flex-wrap:wrap}
-            .tb .tb-add-field-row label {flex-basis:100%}
+        .tb {
+            container-type: inline-size;
+            max-width: 1500px
         }
 
-        .tb-seo-layout { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:24px; align-items:start; }
-        .tb-seo-fields, .tb-seo-preview { min-width:0; }
-        .tb-seo-fields label { margin-bottom:18px; }
-        .tb-seo-fields label:last-child { margin-bottom:0; }
-        .tb-seo-preview { border:1px solid var(--line); border-radius:16px; padding:22px; background:var(--soft); overflow-wrap:anywhere; position:sticky; top:20px; }
-        .tb-seo-preview h2 { font-size:20px; line-height:1.4; font-weight:600; }
-        @container (max-width:760px) { .tb-seo-layout { grid-template-columns:minmax(0,1fr); gap:16px; } .tb-seo-preview { position:static; } }
-        @media(max-width:900px) { .tb-seo-layout { grid-template-columns:minmax(0,1fr); gap:16px; } .tb-seo-preview { position:static; } }
+        .tb-stats {
+            grid-template-columns: repeat(3, minmax(0, 1fr))
+        }
+
+        .tb-hero,
+        .tb-card {
+            box-shadow: 0 2px 12px #39241508
+        }
+
+        .tb .btn,
+        .tb button {
+            white-space: normal;
+            min-height: 40px;
+            text-align: center
+        }
+
+        .tb .secondary {
+            background: #fff;
+            color: #794014;
+            border: 1px solid #e2d4c1
+        }
+
+        .tb-row-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: flex-start
+        }
+
+        .tb-row-actions .btn {
+            white-space: nowrap;
+            min-height: 38px;
+            padding: 8px 14px
+        }
+
+        .tb-tool-list td:first-child {
+            width: auto;
+            overflow-wrap: normal
+        }
+
+        .tb-tool-list td:last-child {
+            width: 30%
+        }
+
+        .tb-tool-list td small {
+            display: inline-block;
+            margin-top: 4px;
+            overflow-wrap: anywhere
+        }
+
+        .tb-save-actions {
+            padding: 16px;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            margin-bottom: 20px
+        }
+
+        .tb-save-actions>* {
+            flex: 1 1 130px
+        }
+
+        .tb-tabs {
+            overflow-x: auto
+        }
+
+        .tb input,
+        .tb select,
+        .tb textarea {
+            min-width: 0;
+            max-width: 100%
+        }
+
+        @container (max-width:900px) {
+
+            .tb-layout,
+            .tb-grid {
+                grid-template-columns: minmax(0, 1fr)
+            }
+
+            #tbLayout.tb-form-active>.tb-preview {
+                position: static;
+                max-height: none;
+                overflow: visible
+            }
+        }
+
+        @container (max-width:560px) {
+            .tb-stats {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 6px
+            }
+
+            .tb-stat-card {
+                padding: 10px 8px;
+                min-width: 0
+            }
+
+            .tb-stat-label {
+                font-size: 11px;
+                overflow-wrap: anywhere
+            }
+
+            .tb-stat-sub {
+                display: none
+            }
+
+            .tb-stat-value {
+                font-size: 24px
+            }
+
+            .tb-hero {
+                padding: 16px;
+                gap: 12px
+            }
+
+            .tb-hero>.tb-actions {
+                width: 100%
+            }
+
+            .tb-hero>.tb-actions>* {
+                flex: 1 1 100px
+            }
+
+            .tb-tool-list table,
+            .tb-tool-list tbody {
+                display: block;
+                width: 100%
+            }
+
+            .tb-tool-list thead {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip-path: inset(50%)
+            }
+
+            .tb-tool-list tr {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                gap: 10px;
+                padding: 14px 0;
+                border-bottom: 1px solid var(--line);
+                align-items: start
+            }
+
+            .tb-tool-list td,
+            .tb-tool-list td:first-child,
+            .tb-tool-list td:last-child {
+                display: block;
+                width: auto;
+                padding: 0;
+                border: 0;
+                min-width: 0
+            }
+
+            .tb-tool-list td:last-child {
+                grid-column: 1/-1
+            }
+
+            .tb-row-actions .btn {
+                flex: 1 1 0
+            }
+
+            .tb-save-actions {
+                gap: 8px;
+                padding: 12px
+            }
+
+            .tb-save-actions>button {
+                flex-basis: 100%
+            }
+
+            .tb .tb-add-field-row {
+                flex-wrap: wrap
+            }
+
+            .tb .tb-add-field-row label {
+                flex-basis: 100%
+            }
+        }
+
+        .tb-seo-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+            gap: 24px;
+            align-items: start;
+        }
+
+        .tb-seo-fields,
+        .tb-seo-preview {
+            min-width: 0;
+        }
+
+        .tb-seo-fields label {
+            margin-bottom: 18px;
+        }
+
+        .tb-seo-fields label:last-child {
+            margin-bottom: 0;
+        }
+
+        .tb-seo-preview {
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            padding: 22px;
+            background: var(--soft);
+            overflow-wrap: anywhere;
+            position: sticky;
+            top: 20px;
+        }
+
+        .tb-seo-preview h2 {
+            font-size: 20px;
+            line-height: 1.4;
+            font-weight: 600;
+        }
+
+        @container (max-width:760px) {
+            .tb-seo-layout {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 16px;
+            }
+
+            .tb-seo-preview {
+                position: static;
+            }
+        }
+
+        @media(max-width:900px) {
+            .tb-seo-layout {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 16px;
+            }
+
+            .tb-seo-preview {
+                position: static;
+            }
+        }
     </style>
 
-<style>
-.tb .tb-json-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin:14px 0 0;align-items:stretch}
-.tb .tb-json-actions button{width:100%;min-width:0;min-height:44px;padding:10px 12px;white-space:normal;text-align:center;font-size:13px;border-radius:10px;line-height:1.3}
-.tb .tb-json-actions .secondary{background:#fff;color:#63370f;border:1px solid #ded2c0}
-.tb .tb-json-actions .secondary:hover{background:#faf4e9}
-.tb .tb-json-actions .tb-json-primary{background:var(--accent);color:white}
-.tb .tb-json-status{margin:10px 0 0;font-size:13px;overflow-wrap:anywhere;color:var(--muted)}
-.tb .tb-json-status:empty{display:none}.tb .tb-json-status[data-state=error]{color:#b42318}.tb .tb-json-status[data-state=success]{color:#166534}
-</style>
+    <style>
+        .tb .tb-json-actions {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+            gap: 10px;
+            margin: 14px 0 0;
+            align-items: stretch
+        }
+
+        .tb .tb-json-actions button {
+            width: 100%;
+            min-width: 0;
+            min-height: 44px;
+            padding: 10px 12px;
+            white-space: normal;
+            text-align: center;
+            font-size: 13px;
+            border-radius: 10px;
+            line-height: 1.3
+        }
+
+        .tb .tb-json-actions .secondary {
+            background: #fff;
+            color: #63370f;
+            border: 1px solid #ded2c0
+        }
+
+        .tb .tb-json-actions .secondary:hover {
+            background: #faf4e9
+        }
+
+        .tb .tb-json-actions .tb-json-primary {
+            background: var(--accent);
+            color: white
+        }
+
+        .tb .tb-json-status {
+            margin: 10px 0 0;
+            font-size: 13px;
+            overflow-wrap: anywhere;
+            color: var(--muted)
+        }
+
+        .tb .tb-json-status:empty {
+            display: none
+        }
+
+        .tb .tb-json-status[data-state=error] {
+            color: #b42318
+        }
+
+        .tb .tb-json-status[data-state=success] {
+            color: #166534
+        }
+    </style>
 </head>
 
 <body class="h-screen overflow-hidden flex bg-[#f6f4f0]"><?php include __DIR__ . '/includes/sidebar.php'; ?><div class="flex-1 min-w-0 flex flex-col overflow-hidden"><?php include __DIR__ . '/includes/topbar.php'; ?><main class="flex-1 overflow-y-auto p-4 sm:p-7">
@@ -1127,44 +1439,564 @@ foreach ($rows as $rowItem) {
 
                 <?php if ($mode === 'list'): ?><div class="tb-card">
                         <style>
-                        .tb-list-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tb .tb-list-toolbar input,.tb .tb-list-toolbar select{width:auto;margin:0;padding:8px 11px;font-size:13px}.tb .tb-list-toolbar input{flex:1;min-width:180px;max-width:300px}.tb .tb-list-toolbar button,.tb .tb-orderbar button,.tb .tb-row-actions a{padding:7px 11px;font-size:12px;border-radius:7px}.tb-orderbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}.tb .tb-orderbar button:disabled,.tb .tb-sort-cell button:disabled{opacity:.4;cursor:not-allowed}.tb .tb-tool-list table{min-width:640px}.tb .tb-tool-list td,.tb .tb-tool-list th{padding:10px 12px}.tb .tb-sort-cell{display:flex;align-items:center;gap:5px;white-space:nowrap}.tb .tb-sort-cell button{padding:0;width:28px;height:28px;border-radius:6px;font-size:13px;background:white;color:#79502e;border:1px solid var(--line)}.tb .tb-grip{cursor:grab}.tb .tb-rank{min-width:22px;text-align:center;font-size:12px;color:var(--muted)}.tb .tb-tool-list tr:hover td{background:#fcfaf6}.tb .tb-tool-list tr[hidden]{display:none!important}.tb .tb-tool-list tr.tb-dragging{opacity:.45}.tb .tb-tool-list tr.tb-drop td{border-top:2px solid var(--gold)}.tb .tb-row-actions{display:flex;gap:6px;white-space:nowrap}.tb .tb-tool-list small{font-size:11px}.tb .tb-tool-list strong.tb-tool-name{font-size:13px}.tb .tb-list-count{margin-left:auto;white-space:nowrap}.tb .tb-tool-list .tb-badge{font-size:11px}.tb .tb-list-empty{text-align:center;padding:24px;color:var(--muted)}
-                        @media(max-width:600px){.tb .tb-list-toolbar input{max-width:none;flex-basis:100%}.tb .tb-list-count{margin-left:0}.tb .tb-card:has(.tb-tool-list){padding:12px}}
+                            .tb-list-toolbar {
+                                display: flex;
+                                align-items: center;
+                                gap: 8px;
+                                flex-wrap: wrap;
+                                margin-bottom: 12px
+                            }
 
-.tb .tb-tool-list table{width:100%;min-width:0;table-layout:fixed}
-.tb .tb-tool-list .tb-col-order{width:100px}.tb .tb-tool-list .tb-col-pub{width:23%}.tb .tb-tool-list .tb-col-action{width:19%}
-.tb .tb-tool-list td:first-child,.tb .tb-tool-list th:first-child{width:100px!important}
-.tb .tb-tool-list td,.tb .tb-tool-list th{padding:12px 10px;vertical-align:top}
-.tb .tb-sort-cell{display:grid;grid-template-columns:28px 28px;gap:2px 4px;justify-content:start;align-items:center}
-.tb .tb-sort-cell button{width:28px;height:26px;padding:0!important;min-height:0;border:0;background:transparent;box-shadow:none;color:#79502e;border-radius:5px}
-.tb .tb-sort-cell button:hover:not(:disabled){background:#f1e8db}.tb .tb-rank{text-align:left;font-size:14px;color:var(--ink)}
-.tb .tb-tool-list strong.tb-tool-name{font-size:14px;line-height:1.45;overflow-wrap:anywhere}.tb .tb-tool-list small{font-size:12px;overflow-wrap:anywhere}
-.tb .tb-row-actions{display:flex;flex-direction:column;align-items:flex-start;gap:3px;white-space:normal}
-.tb .tb-row-actions a.btn{padding:0!important;min-height:0;background:transparent!important;border:0!important;box-shadow:none;color:var(--accent);font-size:13px;line-height:1.5;text-align:left}.tb .tb-row-actions a.btn:last-child{color:var(--muted);font-weight:500}.tb .tb-row-actions a.btn:hover{text-decoration:underline}
-.tb .tb-tool-list .tb-badge{background:transparent;padding:0;font-size:12px;font-weight:600}.tb .tb-tool-list .tb-badge.published{color:#15803d}
-.tb .tb-orderbar{justify-content:space-between;flex-direction:row-reverse}.tb .tb-list-count{margin-left:auto}
-@media(max-width:600px){.tb .tb-tool-list .tb-col-order{width:66px}.tb .tb-tool-list td:first-child,.tb .tb-tool-list th:first-child{width:66px!important}.tb .tb-tool-list .tb-col-pub{width:23%}.tb .tb-tool-list .tb-col-action{width:20%}.tb .tb-tool-list td,.tb .tb-tool-list th{padding:10px 5px}.tb .tb-tool-list th{font-size:10px;letter-spacing:0}.tb .tb-sort-cell{grid-template-columns:24px 24px;gap:2px}.tb .tb-sort-cell button{width:24px;height:30px}.tb .tb-tool-list strong.tb-tool-name{font-size:12px}.tb .tb-tool-list small,.tb .tb-tool-list .tb-badge,.tb .tb-row-actions a.btn{font-size:11px}.tb .tb-list-toolbar select{max-width:100%}.tb .tb-orderbar{flex-wrap:wrap}.tb .tb-list-count{margin-left:0}}
-                        
-/* Compact actions with sufficient room at every viewport. */
-.tb .tb-tool-list .tb-col-action{width:150px}
-.tb .tb-tool-list .tb-col-pub{width:130px}
-.tb .tb-row-actions{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
-.tb .tb-row-actions a.btn,.tb .tb-row-actions a.btn:last-child{display:inline-flex!important;position:static!important;float:none!important;transform:none!important;box-sizing:border-box;flex:0 0 auto;width:auto;min-height:34px;height:auto;margin:0!important;padding:7px 10px!important;line-height:1.3!important;white-space:nowrap;font-size:12px;font-weight:650;border:1px solid var(--accent)!important;border-radius:7px;background:var(--accent)!important;color:#fff!important;text-decoration:none!important}
-.tb .tb-row-actions a.btn:last-child{background:#fff!important;color:var(--accent)!important;border-color:#d9c4a8!important}
-.tb .tb-row-actions a.btn:hover{filter:brightness(.94)}
-@media(max-width:800px){.tb .tb-tool-list .tb-col-action{width:100px}.tb .tb-tool-list .tb-col-pub{width:100px}.tb .tb-row-actions{flex-direction:column;align-items:stretch}.tb .tb-row-actions a.btn,.tb .tb-row-actions a.btn:last-child{width:100%;min-height:36px;padding:7px 4px!important}}
-@media(max-width:600px){.tb .tb-tool-list table{min-width:0}.tb .tb-tool-list .tb-col-action{width:82px}.tb .tb-tool-list .tb-col-pub{width:76px}.tb .tb-row-actions a.btn,.tb .tb-row-actions a.btn:last-child{font-size:11px;min-height:36px}.tb .tb-tool-list .tb-badge{font-size:10px;white-space:normal;overflow-wrap:anywhere}}
-@media(max-width:360px){.tb .tb-tool-list table{min-width:310px}}
-</style>
-                        <div class="tb-list-toolbar"><input id="tbSearch" aria-label="Search tools" placeholder="Search name or slug..."><select id="tbPublishFilter" aria-label="Publication status"><option value="">All Publication</option><option value="published">Published</option><option value="unpublished">Unpublished (Draft)</option></select><button type="button" class="secondary" id="tbResetFilter">Reset</button><small class="tb-list-count">Showing <strong id="tbVisibleCount"><?= count($rows) ?></strong> of <?= count($rows) ?> tools</small></div>
+                            .tb .tb-list-toolbar input,
+                            .tb .tb-list-toolbar select {
+                                width: auto;
+                                margin: 0;
+                                padding: 8px 11px;
+                                font-size: 13px
+                            }
+
+                            .tb .tb-list-toolbar input {
+                                flex: 1;
+                                min-width: 180px;
+                                max-width: 300px
+                            }
+
+                            .tb .tb-list-toolbar button,
+                            .tb .tb-orderbar button,
+                            .tb .tb-row-actions a {
+                                padding: 7px 11px;
+                                font-size: 12px;
+                                border-radius: 7px
+                            }
+
+                            .tb-orderbar {
+                                display: flex;
+                                align-items: center;
+                                gap: 10px;
+                                flex-wrap: wrap;
+                                margin: 0 0 12px
+                            }
+
+                            .tb .tb-orderbar button:disabled,
+                            .tb .tb-sort-cell button:disabled {
+                                opacity: .4;
+                                cursor: not-allowed
+                            }
+
+                            .tb .tb-tool-list table {
+                                min-width: 640px
+                            }
+
+                            .tb .tb-tool-list td,
+                            .tb .tb-tool-list th {
+                                padding: 10px 12px
+                            }
+
+                            .tb .tb-sort-cell {
+                                display: flex;
+                                align-items: center;
+                                gap: 5px;
+                                white-space: nowrap
+                            }
+
+                            .tb .tb-sort-cell button {
+                                padding: 0;
+                                width: 28px;
+                                height: 28px;
+                                border-radius: 6px;
+                                font-size: 13px;
+                                background: white;
+                                color: #79502e;
+                                border: 1px solid var(--line)
+                            }
+
+                            .tb .tb-grip {
+                                cursor: grab
+                            }
+
+                            .tb .tb-rank {
+                                min-width: 22px;
+                                text-align: center;
+                                font-size: 12px;
+                                color: var(--muted)
+                            }
+
+                            .tb .tb-tool-list tr:hover td {
+                                background: #fcfaf6
+                            }
+
+                            .tb .tb-tool-list tr[hidden] {
+                                display: none !important
+                            }
+
+                            .tb .tb-tool-list tr.tb-dragging {
+                                opacity: .45
+                            }
+
+                            .tb .tb-tool-list tr.tb-drop td {
+                                border-top: 2px solid var(--gold)
+                            }
+
+                            .tb .tb-row-actions {
+                                display: flex;
+                                gap: 6px;
+                                white-space: nowrap
+                            }
+
+                            .tb .tb-tool-list small {
+                                font-size: 11px
+                            }
+
+                            .tb .tb-tool-list strong.tb-tool-name {
+                                font-size: 13px
+                            }
+
+                            .tb .tb-list-count {
+                                margin-left: auto;
+                                white-space: nowrap
+                            }
+
+                            .tb .tb-tool-list .tb-badge {
+                                font-size: 11px
+                            }
+
+                            .tb .tb-list-empty {
+                                text-align: center;
+                                padding: 24px;
+                                color: var(--muted)
+                            }
+
+                            @media(max-width:600px) {
+                                .tb .tb-list-toolbar input {
+                                    max-width: none;
+                                    flex-basis: 100%
+                                }
+
+                                .tb .tb-list-count {
+                                    margin-left: 0
+                                }
+
+                                .tb .tb-card:has(.tb-tool-list) {
+                                    padding: 12px
+                                }
+                            }
+
+                            .tb .tb-tool-list table {
+                                width: 100%;
+                                min-width: 0;
+                                table-layout: fixed
+                            }
+
+                            .tb .tb-tool-list .tb-col-order {
+                                width: 100px
+                            }
+
+                            .tb .tb-tool-list .tb-col-pub {
+                                width: 23%
+                            }
+
+                            .tb .tb-tool-list .tb-col-action {
+                                width: 19%
+                            }
+
+                            .tb .tb-tool-list td:first-child,
+                            .tb .tb-tool-list th:first-child {
+                                width: 100px !important
+                            }
+
+                            .tb .tb-tool-list td,
+                            .tb .tb-tool-list th {
+                                padding: 12px 10px;
+                                vertical-align: top
+                            }
+
+                            .tb .tb-sort-cell {
+                                display: grid;
+                                grid-template-columns: 28px 28px;
+                                gap: 2px 4px;
+                                justify-content: start;
+                                align-items: center
+                            }
+
+                            .tb .tb-sort-cell button {
+                                width: 28px;
+                                height: 26px;
+                                padding: 0 !important;
+                                min-height: 0;
+                                border: 0;
+                                background: transparent;
+                                box-shadow: none;
+                                color: #79502e;
+                                border-radius: 5px
+                            }
+
+                            .tb .tb-sort-cell button:hover:not(:disabled) {
+                                background: #f1e8db
+                            }
+
+                            .tb .tb-rank {
+                                text-align: left;
+                                font-size: 14px;
+                                color: var(--ink)
+                            }
+
+                            .tb .tb-tool-list strong.tb-tool-name {
+                                font-size: 14px;
+                                line-height: 1.45;
+                                overflow-wrap: anywhere
+                            }
+
+                            .tb .tb-tool-list small {
+                                font-size: 12px;
+                                overflow-wrap: anywhere
+                            }
+
+                            .tb .tb-row-actions {
+                                display: flex;
+                                flex-direction: column;
+                                align-items: flex-start;
+                                gap: 3px;
+                                white-space: normal
+                            }
+
+                            .tb .tb-row-actions a.btn {
+                                padding: 0 !important;
+                                min-height: 0;
+                                background: transparent !important;
+                                border: 0 !important;
+                                box-shadow: none;
+                                color: var(--accent);
+                                font-size: 13px;
+                                line-height: 1.5;
+                                text-align: left
+                            }
+
+                            .tb .tb-row-actions a.btn:last-child {
+                                color: var(--muted);
+                                font-weight: 500
+                            }
+
+                            .tb .tb-row-actions a.btn:hover {
+                                text-decoration: underline
+                            }
+
+                            .tb .tb-tool-list .tb-badge {
+                                background: transparent;
+                                padding: 0;
+                                font-size: 12px;
+                                font-weight: 600
+                            }
+
+                            .tb .tb-tool-list .tb-badge.published {
+                                color: #15803d
+                            }
+
+                            .tb .tb-orderbar {
+                                justify-content: space-between;
+                                flex-direction: row-reverse
+                            }
+
+                            .tb .tb-list-count {
+                                margin-left: auto
+                            }
+
+                            @media(max-width:600px) {
+                                .tb .tb-tool-list .tb-col-order {
+                                    width: 66px
+                                }
+
+                                .tb .tb-tool-list td:first-child,
+                                .tb .tb-tool-list th:first-child {
+                                    width: 66px !important
+                                }
+
+                                .tb .tb-tool-list .tb-col-pub {
+                                    width: 23%
+                                }
+
+                                .tb .tb-tool-list .tb-col-action {
+                                    width: 20%
+                                }
+
+                                .tb .tb-tool-list td,
+                                .tb .tb-tool-list th {
+                                    padding: 10px 5px
+                                }
+
+                                .tb .tb-tool-list th {
+                                    font-size: 10px;
+                                    letter-spacing: 0
+                                }
+
+                                .tb .tb-sort-cell {
+                                    grid-template-columns: 24px 24px;
+                                    gap: 2px
+                                }
+
+                                .tb .tb-sort-cell button {
+                                    width: 24px;
+                                    height: 30px
+                                }
+
+                                .tb .tb-tool-list strong.tb-tool-name {
+                                    font-size: 12px
+                                }
+
+                                .tb .tb-tool-list small,
+                                .tb .tb-tool-list .tb-badge,
+                                .tb .tb-row-actions a.btn {
+                                    font-size: 11px
+                                }
+
+                                .tb .tb-list-toolbar select {
+                                    max-width: 100%
+                                }
+
+                                .tb .tb-orderbar {
+                                    flex-wrap: wrap
+                                }
+
+                                .tb .tb-list-count {
+                                    margin-left: 0
+                                }
+                            }
+
+                            /* Compact actions with sufficient room at every viewport. */
+                            .tb .tb-tool-list .tb-col-action {
+                                width: 150px
+                            }
+
+                            .tb .tb-tool-list .tb-col-pub {
+                                width: 130px
+                            }
+
+                            .tb .tb-row-actions {
+                                display: flex;
+                                flex-direction: row;
+                                flex-wrap: wrap;
+                                align-items: center;
+                                gap: 6px;
+                                min-width: 0
+                            }
+
+                            .tb .tb-row-actions a.btn,
+                            .tb .tb-row-actions a.btn:last-child {
+                                display: inline-flex !important;
+                                position: static !important;
+                                float: none !important;
+                                transform: none !important;
+                                box-sizing: border-box;
+                                flex: 0 0 auto;
+                                width: auto;
+                                min-height: 34px;
+                                height: auto;
+                                margin: 0 !important;
+                                padding: 7px 10px !important;
+                                line-height: 1.3 !important;
+                                white-space: nowrap;
+                                font-size: 12px;
+                                font-weight: 650;
+                                border: 1px solid var(--accent) !important;
+                                border-radius: 7px;
+                                background: var(--accent) !important;
+                                color: #fff !important;
+                                text-decoration: none !important
+                            }
+
+                            .tb .tb-row-actions a.btn:last-child {
+                                background: #fff !important;
+                                color: var(--accent) !important;
+                                border-color: #d9c4a8 !important
+                            }
+
+                            .tb .tb-row-actions a.btn:hover {
+                                filter: brightness(.94)
+                            }
+
+                            @media(max-width:800px) {
+                                .tb .tb-tool-list .tb-col-action {
+                                    width: 100px
+                                }
+
+                                .tb .tb-tool-list .tb-col-pub {
+                                    width: 100px
+                                }
+
+                                .tb .tb-row-actions {
+                                    flex-direction: column;
+                                    align-items: stretch
+                                }
+
+                                .tb .tb-row-actions a.btn,
+                                .tb .tb-row-actions a.btn:last-child {
+                                    width: 100%;
+                                    min-height: 36px;
+                                    padding: 7px 4px !important
+                                }
+                            }
+
+                            @media(max-width:600px) {
+                                .tb .tb-tool-list table {
+                                    min-width: 0
+                                }
+
+                                .tb .tb-tool-list .tb-col-action {
+                                    width: 82px
+                                }
+
+                                .tb .tb-tool-list .tb-col-pub {
+                                    width: 76px
+                                }
+
+                                .tb .tb-row-actions a.btn,
+                                .tb .tb-row-actions a.btn:last-child {
+                                    font-size: 11px;
+                                    min-height: 36px
+                                }
+
+                                .tb .tb-tool-list .tb-badge {
+                                    font-size: 10px;
+                                    white-space: normal;
+                                    overflow-wrap: anywhere
+                                }
+                            }
+
+                            @media(max-width:360px) {
+                                .tb .tb-tool-list table {
+                                    min-width: 310px
+                                }
+                            }
+                        </style>
+                        <div class="tb-list-toolbar"><input id="tbSearch" aria-label="Search tools" placeholder="Search name or slug..."><select id="tbPublishFilter" aria-label="Publication status">
+                                <option value="">All Publication</option>
+                                <option value="published">Published</option>
+                                <option value="unpublished">Unpublished (Draft)</option>
+                            </select><button type="button" class="secondary" id="tbResetFilter">Reset</button><small class="tb-list-count">Showing <strong id="tbVisibleCount"><?= count($rows) ?></strong> of <?= count($rows) ?> tools</small></div>
                         <?php if (isset($_GET['saved_order'])): ?><p role="status">Display order saved.</p><?php endif; ?>
                         <form method="post" id="tbSortForm" class="tb-orderbar"><input type="hidden" name="csrf" value="<?= tbH(generateCsrfToken()) ?>"><input type="hidden" name="action" value="sort_tools"><input type="hidden" name="order" id="tbOrder"><button type="submit" id="tbSaveOrder" disabled>Save Order</button><small id="tbSortNote" role="status">Drag or use arrows to reorder.</small></form>
-                        <div class="tb-scroll tb-tool-list"><table><colgroup><col class="tb-col-order"><col class="tb-col-tool"><col class="tb-col-pub"><col class="tb-col-action"></colgroup><thead><tr><th>Order</th><th>Tool</th><th>Publication</th><th>Action</th></tr></thead>
-                        <tbody id="tbRows"><?php foreach ($rows as $x): $pub = $x['publish_status'] ?? 'draft'; ?><tr data-id="<?= (int)$x['id'] ?>" data-publish="<?= tbH($pub) ?>" data-search="<?= tbH($x['name'].' '.$x['slug']) ?>">
-                        <td><div class="tb-sort-cell"><button type="button" class="tb-grip" draggable="true" aria-label="Drag to reorder">⠿</button><strong class="tb-rank"></strong><button type="button" class="tb-up" aria-label="Move up">↑</button><button type="button" class="tb-down" aria-label="Move down">↓</button></div></td>
-                        <td><strong class="tb-tool-name"><?= tbH($x['name']) ?></strong><br><small><?= tbH($x['slug']) ?></small></td><td><span class="tb-badge <?= tbH($pub) ?>"><?= tbH(ucfirst($pub)) ?></span></td><td><div class="tb-row-actions"><a class="btn secondary" href="edit-addon-tool.php?id=<?= (int)$x['id'] ?>">Edit</a><a class="btn secondary" target="_blank" rel="noopener" href="tool-test.php?id=<?= (int)$x['id'] ?>">Test tool ↗</a></div></td></tr><?php endforeach; ?></tbody></table><p id="tbListEmpty" class="tb-list-empty" hidden>No matching tools.</p></div>
-                    </div><script>
-                    (()=>{const $=id=>document.getElementById(id),body=$('tbRows'),search=$('tbSearch'),filter=$('tbPublishFilter'),save=$('tbSaveOrder'),form=$('tbSortForm');let drag=null;const rows=()=>Array.from(body.rows), order=()=>JSON.stringify(rows().map(r=>Number(r.dataset.id))), original=order(), filtered=()=>!!(search.value.trim()||filter.value);function sync(){let count=0;const locked=filtered(),all=rows();all.forEach((r,i)=>{r.querySelector('.tb-rank').textContent=i+1;const pub=r.dataset.publish;r.hidden=!(r.dataset.search.toLowerCase().includes(search.value.trim().toLowerCase())&&(!filter.value||(filter.value==='published'?pub==='published':pub!=='published')));if(!r.hidden)count++;r.querySelector('.tb-up').disabled=locked||i===0;r.querySelector('.tb-down').disabled=locked||i===all.length-1;const grip=r.querySelector('.tb-grip');grip.disabled=locked;grip.draggable=!locked;});$('tbVisibleCount').textContent=count;$('tbListEmpty').hidden=count!==0;const dirty=order()!==original;save.disabled=locked||!dirty;$('tbOrder').value=order();$('tbSortNote').textContent=locked?'Reset filters to reorder or save.':dirty?'Unsaved order — click Save Order.':'Drag or use arrows to reorder.';}
-                    function clearDrag(){rows().forEach(r=>r.classList.remove('tb-dragging','tb-drop'));drag=null;}rows().forEach(r=>{r.querySelector('.tb-up').onclick=()=>{if(!filtered()&&r.previousElementSibling){body.insertBefore(r,r.previousElementSibling);sync();}};r.querySelector('.tb-down').onclick=()=>{if(!filtered()&&r.nextElementSibling){body.insertBefore(r.nextElementSibling,r);sync();}};r.querySelector('.tb-grip').ondragstart=e=>{if(filtered()){e.preventDefault();return;}drag=r;r.classList.add('tb-dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',r.dataset.id);};r.ondragover=e=>{if(drag&&!filtered()){e.preventDefault();rows().forEach(x=>x.classList.toggle('tb-drop',x===r&&x!==drag));}};r.ondrop=e=>{e.preventDefault();if(drag&&drag!==r&&!filtered()){const after=rows().indexOf(drag)<rows().indexOf(r);body.insertBefore(drag,after?r.nextElementSibling:r);}clearDrag();sync();};r.ondragend=clearDrag;});search.oninput=sync;filter.onchange=sync;$('tbResetFilter').onclick=()=>{search.value='';filter.value='';sync();};form.onsubmit=e=>{if(save.disabled)e.preventDefault();};sync();})();
+                        <div class="tb-scroll tb-tool-list">
+                            <table>
+                                <colgroup>
+                                    <col class="tb-col-order">
+                                    <col class="tb-col-tool">
+                                    <col class="tb-col-pub">
+                                    <col class="tb-col-action">
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th>Order</th>
+                                        <th>Tool</th>
+                                        <th>Publication</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbRows"><?php foreach ($rows as $x): $pub = $x['publish_status'] ?? 'draft'; ?><tr data-id="<?= (int)$x['id'] ?>" data-publish="<?= tbH($pub) ?>" data-search="<?= tbH($x['name'] . ' ' . $x['slug']) ?>">
+                                            <td>
+                                                <div class="tb-sort-cell"><button type="button" class="tb-grip" draggable="true" aria-label="Drag to reorder">⠿</button><strong class="tb-rank"></strong><button type="button" class="tb-up" aria-label="Move up">↑</button><button type="button" class="tb-down" aria-label="Move down">↓</button></div>
+                                            </td>
+                                            <td><strong class="tb-tool-name"><?= tbH($x['name']) ?></strong><br><small><?= tbH($x['slug']) ?></small></td>
+                                            <td><span class="tb-badge <?= tbH($pub) ?>"><?= tbH(ucfirst($pub)) ?></span></td>
+                                            <td>
+                                                <div class="tb-row-actions"><a class="btn secondary" href="edit-addon-tool.php?id=<?= (int)$x['id'] ?>">Edit</a><a class="btn secondary" target="_blank" rel="noopener" href="tool-test.php?id=<?= (int)$x['id'] ?>">Test tool ↗</a></div>
+                                            </td>
+                                        </tr><?php endforeach; ?></tbody>
+                            </table>
+                            <p id="tbListEmpty" class="tb-list-empty" hidden>No matching tools.</p>
+                        </div>
+                    </div>
+                    <script>
+                        (() => {
+                            const $ = id => document.getElementById(id),
+                                body = $('tbRows'),
+                                search = $('tbSearch'),
+                                filter = $('tbPublishFilter'),
+                                save = $('tbSaveOrder'),
+                                form = $('tbSortForm');
+                            let drag = null;
+                            const rows = () => Array.from(body.rows),
+                                order = () => JSON.stringify(rows().map(r => Number(r.dataset.id))),
+                                original = order(),
+                                filtered = () => !!(search.value.trim() || filter.value);
+
+                            function sync() {
+                                let count = 0;
+                                const locked = filtered(),
+                                    all = rows();
+                                all.forEach((r, i) => {
+                                    r.querySelector('.tb-rank').textContent = i + 1;
+                                    const pub = r.dataset.publish;
+                                    r.hidden = !(r.dataset.search.toLowerCase().includes(search.value.trim().toLowerCase()) && (!filter.value || (filter.value === 'published' ? pub === 'published' : pub !== 'published')));
+                                    if (!r.hidden) count++;
+                                    r.querySelector('.tb-up').disabled = locked || i === 0;
+                                    r.querySelector('.tb-down').disabled = locked || i === all.length - 1;
+                                    const grip = r.querySelector('.tb-grip');
+                                    grip.disabled = locked;
+                                    grip.draggable = !locked;
+                                });
+                                $('tbVisibleCount').textContent = count;
+                                $('tbListEmpty').hidden = count !== 0;
+                                const dirty = order() !== original;
+                                save.disabled = locked || !dirty;
+                                $('tbOrder').value = order();
+                                $('tbSortNote').textContent = locked ? 'Reset filters to reorder or save.' : dirty ? 'Unsaved order — click Save Order.' : 'Drag or use arrows to reorder.';
+                            }
+
+                            function clearDrag() {
+                                rows().forEach(r => r.classList.remove('tb-dragging', 'tb-drop'));
+                                drag = null;
+                            }
+                            rows().forEach(r => {
+                                r.querySelector('.tb-up').onclick = () => {
+                                    if (!filtered() && r.previousElementSibling) {
+                                        body.insertBefore(r, r.previousElementSibling);
+                                        sync();
+                                    }
+                                };
+                                r.querySelector('.tb-down').onclick = () => {
+                                    if (!filtered() && r.nextElementSibling) {
+                                        body.insertBefore(r.nextElementSibling, r);
+                                        sync();
+                                    }
+                                };
+                                r.querySelector('.tb-grip').ondragstart = e => {
+                                    if (filtered()) {
+                                        e.preventDefault();
+                                        return;
+                                    }
+                                    drag = r;
+                                    r.classList.add('tb-dragging');
+                                    e.dataTransfer.effectAllowed = 'move';
+                                    e.dataTransfer.setData('text/plain', r.dataset.id);
+                                };
+                                r.ondragover = e => {
+                                    if (drag && !filtered()) {
+                                        e.preventDefault();
+                                        rows().forEach(x => x.classList.toggle('tb-drop', x === r && x !== drag));
+                                    }
+                                };
+                                r.ondrop = e => {
+                                    e.preventDefault();
+                                    if (drag && drag !== r && !filtered()) {
+                                        const after = rows().indexOf(drag) < rows().indexOf(r);
+                                        body.insertBefore(drag, after ? r.nextElementSibling : r);
+                                    }
+                                    clearDrag();
+                                    sync();
+                                };
+                                r.ondragend = clearDrag;
+                            });
+                            search.oninput = sync;
+                            filter.onchange = sync;
+                            $('tbResetFilter').onclick = () => {
+                                search.value = '';
+                                filter.value = '';
+                                sync();
+                            };
+                            form.onsubmit = e => {
+                                if (save.disabled) e.preventDefault();
+                            };
+                            sync();
+                        })();
                     </script>
                 <?php else: ?><form method="post" enctype="multipart/form-data" id="tbForm" novalidate><input type="hidden" name="csrf" value="<?= tbH(generateCsrfToken()) ?>">
                         <nav class="tb-tabs" id="tbTabs" aria-label="Tool settings"><?php foreach (['general' => 'General', 'form' => 'Form Builder', 'ai' => 'AI Configuration', 'prompt' => 'System Prompt', 'design' => 'Output Design', 'interconnect' => 'Inter-Connect', 'seo' => 'SEO Settings'] as $k => $v): ?><button type="button" data-tab="<?= $k ?>" aria-pressed="<?= $k === 'general' ? 'true' : 'false' ?>"><?= tbH($v) ?></button><?php endforeach; ?></nav>
@@ -1201,15 +2033,17 @@ foreach ($rows as $rowItem) {
                                     <h2>SEO Settings</h2>
                                     <p><small>Optional search metadata for this tool. Use plain text, not HTML.</small></p>
                                     <div class="tb-seo-layout">
-                                    <div class="tb-seo-fields">
-                                    <label>Meta Title<input name="meta_title" maxlength="255" value="<?= tbH($r['meta_title'] ?? '') ?>" placeholder="Tool name | AARADHANAI"><small>Recommended 50–60 characters.</small></label>
-                                    <label>Meta Description<textarea name="meta_description" maxlength="500" rows="4" placeholder="Describe this tool for search visitors."><?= tbH($r['meta_description'] ?? '') ?></textarea><small>Recommended 150–160 characters.</small></label>
-                                    <label>Meta Keywords<textarea name="meta_keywords" maxlength="1000" rows="3" placeholder="Comma-separated keywords"><?= tbH($r['meta_keywords'] ?? '') ?></textarea><small>Optional; Google does not use this field for ranking.</small></label>
-                                    </div>
-                                    <aside class="tb-seo-preview" aria-label="Search preview">
-                                        <small>Illustrative search preview</small><p style="margin:8px 0 0">aaradhanai.in</p>
-                                        <h2 id="tbSeoTitle" style="color:#2455c3;margin:6px 0"></h2><p id="tbSeoDescription" style="margin:0"></p>
-                                    </aside>
+                                        <div class="tb-seo-fields">
+                                            <label>Meta Title<input name="meta_title" maxlength="255" value="<?= tbH($r['meta_title'] ?? '') ?>" placeholder="Tool name | AARADHANAI"><small>Recommended 50–60 characters.</small></label>
+                                            <label>Meta Description<textarea name="meta_description" maxlength="500" rows="4" placeholder="Describe this tool for search visitors."><?= tbH($r['meta_description'] ?? '') ?></textarea><small>Recommended 150–160 characters.</small></label>
+                                            <label>Meta Keywords<textarea name="meta_keywords" maxlength="1000" rows="3" placeholder="Comma-separated keywords"><?= tbH($r['meta_keywords'] ?? '') ?></textarea><small>Optional; Google does not use this field for ranking.</small></label>
+                                        </div>
+                                        <aside class="tb-seo-preview" aria-label="Search preview">
+                                            <small>Illustrative search preview</small>
+                                            <p style="margin:8px 0 0">aaradhanai.in</p>
+                                            <h2 id="tbSeoTitle" style="color:#2455c3;margin:6px 0"></h2>
+                                            <p id="tbSeoDescription" style="margin:0"></p>
+                                        </aside>
                                     </div>
                                 </section>
                                 <section class="tb-card tb-editor-card">
@@ -1251,19 +2085,21 @@ foreach ($rows as $rowItem) {
                     </dialog>
 
                     <script src="javascripts/tool-form-renderer.js?v=7"></script>
-<script src="javascripts/addon-tools.js?v=form-8-sort-hint-1"></script>
+                    <link rel="stylesheet" href="css/tool-effects.css?v=2">
+                    <script src="javascripts/tool-effects.js?v=2"></script>
+                    <script src="javascripts/addon-tools.js?v=pair-3d-2"></script>
                     <script>
                         (() => {
                             'use strict';
 
                             const configEl = document.getElementById('tbConfig');
-                            
-                            
+
+
                             const feedbackEl = document.getElementById('tbMessage');
                             const dialogEl = document.getElementById('tbPasteJsonDialog');
                             const pasteInputEl = document.getElementById('tbPasteJsonInput');
                             const pasteStatusEl = document.getElementById('tbPasteJsonStatus');
-                            
+
 
                             if (!configEl || !dialogEl) return;
 
@@ -1377,7 +2213,9 @@ foreach ($rows as $rowItem) {
                                             if (Object.hasOwn(seo, key)) {
                                                 const field = document.getElementById('tbForm').elements.namedItem(key);
                                                 field.value = seo[key];
-                                                field.dispatchEvent(new Event('input', {bubbles:true}));
+                                                field.dispatchEvent(new Event('input', {
+                                                    bubbles: true
+                                                }));
                                             }
                                         }
                                     }
@@ -1390,7 +2228,7 @@ foreach ($rows as $rowItem) {
 
                         })();
                     </script>
-                    <?php endif; ?>
+                <?php endif; ?>
             </div>
         </main>
     </div>
